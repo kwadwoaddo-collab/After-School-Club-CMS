@@ -150,15 +150,17 @@ export default function AssessmentReportDetail({
         </Link>
 
         {/* PDF Download Button */}
-        <a
-          href={`/api/assessment-reports/${report.id}/pdf`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-surface border border-border text-sm font-semibold text-text hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent shadow-xs"
-        >
-          <Download className="w-4 h-4 text-accent" aria-hidden="true" />
-          <span>Download Official PDF</span>
-        </a>
+        {(['approved', 'sent'].includes(report.status) || (!isFrontDesk && ['draft', 'submitted', 'rejected'].includes(report.status))) && (
+          <a
+            href={`/api/assessment-reports/${report.id}/pdf`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-surface border border-border text-sm font-semibold text-text hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent shadow-xs"
+          >
+            <Download className="w-4 h-4 text-accent" aria-hidden="true" />
+            <span>{['approved', 'sent'].includes(report.status) ? 'Download Official PDF' : 'Download Draft Preview PDF'}</span>
+          </a>
+        )}
       </div>
 
       {/* Notifications */}
@@ -521,16 +523,18 @@ export default function AssessmentReportDetail({
             </>
           )}
 
-          {/* Download PDF button (always available when approved or sent) */}
-          <a
-            href={`/api/assessment-reports/${report.id}/pdf`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-surface border border-border text-sm font-semibold text-text hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent inline-flex items-center gap-2"
-          >
-            <Download className="w-4 h-4 text-accent" aria-hidden="true" />
-            <span>Download PDF</span>
-          </a>
+          {/* Download PDF button */}
+          {(['approved', 'sent'].includes(report.status) || (!isFrontDesk && ['draft', 'submitted', 'rejected'].includes(report.status))) && (
+            <a
+              href={`/api/assessment-reports/${report.id}/pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-surface border border-border text-sm font-semibold text-text hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent inline-flex items-center gap-2"
+            >
+              <Download className="w-4 h-4 text-accent" aria-hidden="true" />
+              <span>{['approved', 'sent'].includes(report.status) ? 'Download Official PDF' : 'Download Draft Preview PDF'}</span>
+            </a>
+          )}
         </div>
       </div>
 

@@ -338,7 +338,8 @@ export async function getAssessmentReportById(
       organisationId: assessmentReports.organisationId,
       centreId: assessmentReports.centreId,
       centreName: centres.name,
-      centreEmail: centres.billingPhone, // fallback/billing phone
+      centreEmail: centres.billingEmail,
+      centrePhone: centres.billingPhone,
       childId: assessmentReports.childId,
       childFirstName: children.firstName,
       childLastName: children.lastName,
@@ -462,19 +463,22 @@ export async function createOrResumeAssessmentReport(
     }
   }
 
-  // Check for existing open draft: (childId, subject, reportType)
+  // Check for existing open draft: (childId, subject, reportType, and scoped to author for tutors)
+  const draftConditions = [
+    eq(assessmentReports.organisationId, orgId),
+    eq(assessmentReports.childId, input.childId),
+    eq(assessmentReports.subject, input.subject),
+    eq(assessmentReports.reportType, input.reportType),
+    eq(assessmentReports.status, 'draft'),
+  ];
+  if (userRole === 'TUTOR') {
+    draftConditions.push(eq(assessmentReports.createdBy, userId));
+  }
+
   const [existingDraft] = await db
     .select()
     .from(assessmentReports)
-    .where(
-      and(
-        eq(assessmentReports.organisationId, orgId),
-        eq(assessmentReports.childId, input.childId),
-        eq(assessmentReports.subject, input.subject),
-        eq(assessmentReports.reportType, input.reportType),
-        eq(assessmentReports.status, 'draft')
-      )
-    );
+    .where(and(...draftConditions));
 
   if (existingDraft) {
     // Return / resume existing draft
@@ -562,17 +566,22 @@ export async function updateAssessmentReport(
     }
   }
 
-  // Immutability: Approved / Sent reports cannot be edited by tutors
+  // Immutability: Approved and sent reports cannot be edited by ANY role
+  if (existing.status === 'approved' || existing.status === 'sent') {
+    throw new Error('Approved and sent reports are locked and cannot be modified.');
+  }
+
   if (userRole === 'TUTOR') {
     if (existing.createdBy !== userId) {
       throw new Error('Tutors can only edit their own reports.');
     }
 
-    if (existing.status === 'approved' || existing.status === 'sent') {
-      throw new Error('Approved and sent reports are locked and cannot be modified.');
+    // Tutor can only edit draft or rejected reports (never submitted)
+    if (!['draft', 'rejected'].includes(existing.status)) {
+      throw new Error(`Cannot update report in status "${existing.status}".`);
     }
-
-    // Tutor can only edit draft or rejected reports (or submitted if withdrawing/updating)
+  } else {
+    // Managers/Owners can only edit draft, rejected, or submitted
     if (!['draft', 'rejected', 'submitted'].includes(existing.status)) {
       throw new Error(`Cannot update report in status "${existing.status}".`);
     }
@@ -620,7 +629,7 @@ export async function updateAssessmentReport(
   const [updated] = await db
     .update(assessmentReports)
     .set(updates)
-    .where(eq(assessmentReports.id, reportId))
+    .where(and(eq(assessmentReports.id, reportId), eq(assessmentReports.organisationId, orgId)))
     .returning();
 
   return updated;
@@ -649,6 +658,13 @@ export async function submitAssessmentReport(
 
   if (!existing) throw new Error('Assessment report not found.');
 
+  if (userRole !== 'ORG_OWNER') {
+    const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
+    if (!accessibleCentreIds.includes(existing.centreId)) {
+      throw new Error('You do not have access to this report’s centre.');
+    }
+  }
+
   if (userRole === 'TUTOR' && existing.createdBy !== userId) {
     throw new Error('Tutors can only submit their own reports.');
   }
@@ -666,7 +682,7 @@ export async function submitAssessmentReport(
       rejectionReason: null,
       updatedAt: new Date(),
     })
-    .where(eq(assessmentReports.id, reportId))
+    .where(and(eq(assessmentReports.id, reportId), eq(assessmentReports.organisationId, orgId)))
     .returning();
 
   return updated;
@@ -679,6 +695,10 @@ export async function withdrawAssessmentReport(
   userRole: string,
   orgId: string
 ) {
+  if (userRole === 'FRONT_DESK') {
+    throw new Error('Front desk staff cannot withdraw assessment reports.');
+  }
+
   const [existing] = await db
     .select()
     .from(assessmentReports)
@@ -690,6 +710,13 @@ export async function withdrawAssessmentReport(
     );
 
   if (!existing) throw new Error('Assessment report not found.');
+
+  if (userRole !== 'ORG_OWNER') {
+    const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
+    if (!accessibleCentreIds.includes(existing.centreId)) {
+      throw new Error('You do not have access to this report’s centre.');
+    }
+  }
 
   if (userRole === 'TUTOR' && existing.createdBy !== userId) {
     throw new Error('Tutors can only withdraw their own reports.');
@@ -707,7 +734,7 @@ export async function withdrawAssessmentReport(
       submittedBy: null,
       updatedAt: new Date(),
     })
-    .where(eq(assessmentReports.id, reportId))
+    .where(and(eq(assessmentReports.id, reportId), eq(assessmentReports.organisationId, orgId)))
     .returning();
 
   return updated;
@@ -849,7 +876,7 @@ export async function deleteAssessmentReport(
     throw new Error('Tutors can only delete their own draft reports.');
   }
 
-  if (userRole === 'MANAGER') {
+  if (userRole !== 'ORG_OWNER') {
     const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
     if (!accessibleCentreIds.includes(existing.centreId)) {
       throw new Error('You do not have access to this report’s centre.');
@@ -858,7 +885,7 @@ export async function deleteAssessmentReport(
 
   await db
     .delete(assessmentReports)
-    .where(eq(assessmentReports.id, reportId));
+    .where(and(eq(assessmentReports.id, reportId), eq(assessmentReports.organisationId, orgId)));
 
   return { success: true };
 }
@@ -880,7 +907,8 @@ export async function sendAssessmentReportToParent(
       organisationId: assessmentReports.organisationId,
       centreId: assessmentReports.centreId,
       centreName: centres.name,
-      centreEmail: centres.billingPhone,
+      centreEmail: centres.billingEmail,
+      centrePhone: centres.billingPhone,
       childId: assessmentReports.childId,
       childFirstName: children.firstName,
       childLastName: children.lastName,
@@ -997,6 +1025,7 @@ export async function sendAssessmentReportToParent(
     workingLevel: report.workingLevel,
     centreName: report.centreName,
     centreEmail: report.centreEmail || undefined,
+    centrePhone: report.centrePhone || undefined,
     pdfBuffer,
   });
 

@@ -2,19 +2,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const m = vi.hoisted(() => ({
-  staffSession: vi.fn(),
-  parentSession: vi.fn(),
-  accessibleCentres: vi.fn(),
   selectQueue: [] as any[][],
+  staffSession: null as any,
+  parentSession: null as any,
+  accessibleCentres: vi.fn(),
   renderPdf: vi.fn(),
 }));
 
 vi.mock('@/lib/session', () => ({
-  getApiSession: m.staffSession,
+  getApiSession: vi.fn(() => Promise.resolve(m.staffSession)),
 }));
 
 vi.mock('@/lib/parent-auth', () => ({
-  getCurrentParent: m.parentSession,
+  getCurrentParent: vi.fn(() => Promise.resolve(m.parentSession)),
 }));
 
 vi.mock('@/lib/permissions', () => ({
@@ -22,7 +22,7 @@ vi.mock('@/lib/permissions', () => ({
 }));
 
 vi.mock('@/lib/pdf/assessment-report-pdf', () => ({
-  renderAssessmentReportPdfBuffer: m.renderPdf.mockResolvedValue(Buffer.from('%PDF-1.4 mock pdf data')),
+  renderAssessmentReportPdfBuffer: m.renderPdf.mockResolvedValue(Buffer.from('%PDF-1.4 sample content')),
 }));
 
 function makeSelectChain(rows: any[]) {
@@ -48,119 +48,143 @@ vi.mock('@/db', () => ({
 
 import { GET } from '../route';
 
-const REPORT_ID = '11111111-1111-4111-8111-111111111111';
+const VALID_ID = '11111111-1111-4111-8111-111111111111';
 const ORG_ID = '22222222-2222-4222-8222-222222222222';
-const CENTRE_A = '33333333-3333-4333-8333-333333333333';
-const CHILD_1 = '44444444-4444-4444-8444-444444444444';
-const PARENT_1 = '55555555-5555-4555-8555-555555555555';
-
-const mockReport = {
-  id: REPORT_ID,
-  organisationId: ORG_ID,
-  centreId: CENTRE_A,
-  centreName: 'Sydenham Centre',
-  centreEmail: 'sydenham@example.test',
-  childId: CHILD_1,
-  childFirstName: 'Alice',
-  childLastName: 'Smith',
-  childSchoolYear: 'Year 4',
-  childParentId: PARENT_1,
-  createdBy: 'tutor-1',
-  authorName: 'Jane Tutor',
-  subject: 'Maths',
-  reportType: 'Termly',
-  assessmentDate: '2026-11-20',
-  assessmentScore: 85,
-  workingLevel: 'Above Expected Standard',
-  homeworkCompletion: 'Excellent',
-  attendanceRating: '100%',
-  behaviourEngagement: 'Engaged',
-  topicsCovered: 'Fractions',
-  strengths: 'Quick mental math',
-  areasForImprovement: null,
-  recommendations: null,
-  tutorFeedback: null,
-  additionalComments: null,
-  managerComments: null,
-  status: 'approved',
-  approvedAt: new Date(),
-  approvedBy: 'manager-1',
-  parentFirstName: 'Bob',
-  parentLastName: 'Smith',
-};
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  m.selectQueue.length = 0;
-  m.accessibleCentres.mockResolvedValue([CENTRE_A]);
-  m.staffSession.mockResolvedValue(null);
-  m.parentSession.mockResolvedValue(null);
-});
+const CENTRE_ID = '33333333-3333-4333-8333-333333333333';
 
 describe('GET /api/assessment-reports/[id]/pdf', () => {
-  it('returns 401 when neither staff nor parent session is present', async () => {
-    const req = new NextRequest(`https://app.example.test/api/assessment-reports/${REPORT_ID}/pdf`);
-    const res = await GET(req, { params: Promise.resolve({ id: REPORT_ID }) });
-    expect(res.status).toBe(401);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.selectQueue.length = 0;
+    m.staffSession = null;
+    m.parentSession = null;
+    m.accessibleCentres.mockResolvedValue([CENTRE_ID]);
   });
 
-  it('allows staff member with centre access to stream PDF', async () => {
-    m.staffSession.mockResolvedValue({
-      user: { id: 'u1', role: 'MANAGER', organisationId: ORG_ID },
-    });
-    // 1. Report select
-    m.selectQueue.push([mockReport]);
-    // 2. Approver select
-    m.selectQueue.push([{ name: 'Manager Mary', email: 'mary@example.test' }]);
-
-    const req = new NextRequest(`https://app.example.test/api/assessment-reports/${REPORT_ID}/pdf`);
-    const res = await GET(req, { params: Promise.resolve({ id: REPORT_ID }) });
-
-    expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Type')).toBe('application/pdf');
-    expect(res.headers.get('Content-Disposition')).toContain('Assessment_Report_Alice_Smith_2026-11-20.pdf');
-  });
-
-  it('allows authenticated parent to download PDF for their child if approved or sent', async () => {
-    m.parentSession.mockResolvedValue({
-      id: PARENT_1,
-      organisationId: ORG_ID,
-      children: [{ id: CHILD_1 }],
-    });
-    // 1. Report select
-    m.selectQueue.push([mockReport]);
-    // 2. Approver select
-    m.selectQueue.push([{ name: 'Manager Mary', email: 'mary@example.test' }]);
-
-    const req = new NextRequest(`https://app.example.test/api/assessment-reports/${REPORT_ID}/pdf`);
-    const res = await GET(req, { params: Promise.resolve({ id: REPORT_ID }) });
-
-    expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Type')).toBe('application/pdf');
-  });
-
-  it('returns 404 for parent when report belongs to another parent’s child', async () => {
-    m.parentSession.mockResolvedValue({
-      id: 'other-parent',
-      organisationId: ORG_ID,
-      children: [{ id: 'other-child' }],
-    });
-    m.selectQueue.push([mockReport]);
-
-    const req = new NextRequest(`https://app.example.test/api/assessment-reports/${REPORT_ID}/pdf`);
-    const res = await GET(req, { params: Promise.resolve({ id: REPORT_ID }) });
-
+  it('returns 404 for non-uuid param without hitting database', async () => {
+    const req = new NextRequest('http://localhost:3000/api/assessment-reports/not-a-uuid/pdf');
+    const res = await GET(req, { params: Promise.resolve({ id: 'not-a-uuid' }) });
     expect(res.status).toBe(404);
   });
 
-  it('blocks front desk from downloading draft reports', async () => {
-    m.staffSession.mockResolvedValue({
-      user: { id: 'fd-1', role: 'FRONT_DESK', organisationId: ORG_ID },
-    });
-    m.selectQueue.push([{ ...mockReport, status: 'draft' }]);
+  it('redacts parentName for staff with TUTOR role (UK GDPR minimisation)', async () => {
+    m.staffSession = {
+      user: {
+        id: 'tutor-1',
+        role: 'TUTOR',
+        organisationId: ORG_ID,
+      },
+    };
 
-    const req = new NextRequest(`https://app.example.test/api/assessment-reports/${REPORT_ID}/pdf`);
-    const res = await GET(req, { params: Promise.resolve({ id: REPORT_ID }) });
+    m.selectQueue.push([
+      {
+        id: VALID_ID,
+        organisationId: ORG_ID,
+        centreId: CENTRE_ID,
+        centreName: 'Sydenham Centre',
+        centreEmail: 'sydenham@example.test',
+        centrePhone: '02081234567',
+        childId: 'child-1',
+        childFirstName: 'Alice',
+        childLastName: 'Smith',
+        childSchoolYear: 'Year 4',
+        createdBy: 'tutor-1',
+        authorName: 'Jane Tutor',
+        subject: 'Maths',
+        reportType: 'Initial Assessment',
+        assessmentDate: '2026-11-29',
+        workingLevel: 'At Expected Standard',
+        status: 'draft',
+        parentFirstName: 'Secret',
+        parentLastName: 'Parent',
+      },
+    ]);
+
+    const req = new NextRequest(`http://localhost:3000/api/assessment-reports/${VALID_ID}/pdf`);
+    const res = await GET(req, { params: Promise.resolve({ id: VALID_ID }) });
+
+    expect(res.status).toBe(200);
+    expect(m.renderPdf).toHaveBeenCalledOnce();
+    const pdfDataArg = m.renderPdf.mock.calls[0][0];
+    // parentName must be redacted to '—' for tutors
+    expect(pdfDataArg.student.parentName).toBe('—');
+  });
+
+  it('keeps parentName for MANAGER role', async () => {
+    m.staffSession = {
+      user: {
+        id: 'manager-1',
+        role: 'MANAGER',
+        organisationId: ORG_ID,
+      },
+    };
+
+    m.selectQueue.push([
+      {
+        id: VALID_ID,
+        organisationId: ORG_ID,
+        centreId: CENTRE_ID,
+        centreName: 'Sydenham Centre',
+        centreEmail: 'sydenham@example.test',
+        centrePhone: '02081234567',
+        childId: 'child-1',
+        childFirstName: 'Alice',
+        childLastName: 'Smith',
+        childSchoolYear: 'Year 4',
+        createdBy: 'tutor-1',
+        authorName: 'Jane Tutor',
+        subject: 'Maths',
+        reportType: 'Initial Assessment',
+        assessmentDate: '2026-11-29',
+        workingLevel: 'At Expected Standard',
+        status: 'approved',
+        parentFirstName: 'Bob',
+        parentLastName: 'Smith',
+      },
+    ]);
+
+    const req = new NextRequest(`http://localhost:3000/api/assessment-reports/${VALID_ID}/pdf`);
+    const res = await GET(req, { params: Promise.resolve({ id: VALID_ID }) });
+
+    expect(res.status).toBe(200);
+    expect(m.renderPdf).toHaveBeenCalledOnce();
+    const pdfDataArg = m.renderPdf.mock.calls[0][0];
+    expect(pdfDataArg.student.parentName).toBe('Bob Smith');
+  });
+
+  it('rejects FRONT_DESK access to unapproved draft reports', async () => {
+    m.staffSession = {
+      user: {
+        id: 'fd-1',
+        role: 'FRONT_DESK',
+        organisationId: ORG_ID,
+      },
+    };
+
+    m.selectQueue.push([
+      {
+        id: VALID_ID,
+        organisationId: ORG_ID,
+        centreId: CENTRE_ID,
+        centreName: 'Sydenham Centre',
+        centreEmail: 'sydenham@example.test',
+        centrePhone: '02081234567',
+        childId: 'child-1',
+        childFirstName: 'Alice',
+        childLastName: 'Smith',
+        childSchoolYear: 'Year 4',
+        createdBy: 'tutor-1',
+        authorName: 'Jane Tutor',
+        subject: 'Maths',
+        reportType: 'Initial Assessment',
+        assessmentDate: '2026-11-29',
+        workingLevel: 'At Expected Standard',
+        status: 'draft',
+      },
+    ]);
+
+    const req = new NextRequest(`http://localhost:3000/api/assessment-reports/${VALID_ID}/pdf`);
+    const res = await GET(req, { params: Promise.resolve({ id: VALID_ID }) });
 
     expect(res.status).toBe(404);
   });

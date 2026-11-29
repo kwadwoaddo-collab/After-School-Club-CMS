@@ -406,6 +406,7 @@ describe('Assessment Reports — RBAC, UK GDPR & State Machine', () => {
         {
           id: 'report-1',
           organisationId: ORG_ID,
+          centreId: CENTRE_A,
           createdBy: TUTOR_ID,
           status: 'submitted',
         },
@@ -496,6 +497,7 @@ describe('Assessment Reports — RBAC, UK GDPR & State Machine', () => {
         {
           id: 'report-1',
           organisationId: ORG_ID,
+          centreId: CENTRE_A,
           createdBy: TUTOR_ID,
           status: 'draft',
         },
@@ -603,4 +605,137 @@ describe('Assessment Reports — RBAC, UK GDPR & State Machine', () => {
       expect((reports[0] as any).rejectionReason).toBeUndefined();
     });
   });
+
+    it('blocks FRONT_DESK from withdrawing assessment reports', async () => {
+      await expect(
+        withdrawAssessmentReport('report-1', 'front-desk-1', 'FRONT_DESK', ORG_ID)
+      ).rejects.toThrow('Front desk staff cannot withdraw assessment reports.');
+    });
+
+    it('rejects cross-centre withdraw attempt by non-owner staff', async () => {
+      m.selectQueue.push([
+        {
+          id: 'report-1',
+          organisationId: ORG_ID,
+          centreId: 'other-centre',
+          createdBy: TUTOR_ID,
+          status: 'submitted',
+        },
+      ]);
+
+      await expect(
+        withdrawAssessmentReport('report-1', TUTOR_ID, 'TUTOR', ORG_ID)
+      ).rejects.toThrow('You do not have access to this report’s centre.');
+    });
+
+    it('rejects cross-centre submit attempt by non-owner staff', async () => {
+      m.selectQueue.push([
+        {
+          id: 'report-1',
+          organisationId: ORG_ID,
+          centreId: 'other-centre',
+          createdBy: TUTOR_ID,
+          status: 'draft',
+        },
+      ]);
+
+      await expect(
+        submitAssessmentReport('report-1', TUTOR_ID, 'TUTOR', ORG_ID)
+      ).rejects.toThrow('You do not have access to this report’s centre.');
+    });
+
+    it('rejects cross-centre delete attempt by tutor with revoked centre access', async () => {
+      m.selectQueue.push([
+        {
+          id: 'report-1',
+          organisationId: ORG_ID,
+          centreId: 'other-centre',
+          createdBy: TUTOR_ID,
+          status: 'draft',
+        },
+      ]);
+
+      await expect(
+        deleteAssessmentReport('report-1', TUTOR_ID, 'TUTOR', ORG_ID)
+      ).rejects.toThrow('You do not have access to this report’s centre.');
+    });
+
+    it('prevents tutor from updating report in submitted status', async () => {
+      m.selectQueue.push([
+        {
+          id: 'report-1',
+          organisationId: ORG_ID,
+          centreId: CENTRE_A,
+          createdBy: TUTOR_ID,
+          status: 'submitted',
+        },
+      ]);
+
+      await expect(
+        updateAssessmentReport('report-1', TUTOR_ID, 'TUTOR', ORG_ID, { workingLevel: 'Exceeding' })
+      ).rejects.toThrow('Cannot update report in status "submitted".');
+    });
+
+    it('prevents MANAGER and ORG_OWNER from updating approved or sent reports (immutability)', async () => {
+      m.selectQueue.push([
+        {
+          id: 'report-1',
+          organisationId: ORG_ID,
+          centreId: CENTRE_A,
+          createdBy: TUTOR_ID,
+          status: 'approved',
+        },
+      ]);
+
+      await expect(
+        updateAssessmentReport('report-1', MANAGER_ID, 'MANAGER', ORG_ID, { workingLevel: 'Exceeding' })
+      ).rejects.toThrow('Approved and sent reports are locked and cannot be modified.');
+
+      m.selectQueue.push([
+        {
+          id: 'report-2',
+          organisationId: ORG_ID,
+          centreId: CENTRE_A,
+          createdBy: TUTOR_ID,
+          status: 'sent',
+        },
+      ]);
+
+      await expect(
+        updateAssessmentReport('report-2', 'owner-1', 'ORG_OWNER', ORG_ID, { workingLevel: 'Exceeding' })
+      ).rejects.toThrow('Approved and sent reports are locked and cannot be modified.');
+    });
+
+    it('scopes draft lookup to tutor userId so two tutors do not collide on open drafts', async () => {
+      // Child at Centre A
+      m.selectQueue.push([
+        {
+          id: CHILD_1,
+          centreId: CENTRE_A,
+          isRegistered: true,
+          status: 'active',
+        },
+      ]);
+      // Draft query returns empty for Tutor B
+      m.selectQueue.push([]);
+
+      const res = await createOrResumeAssessmentReport(
+        'tutor-b-id',
+        'TUTOR',
+        'Tutor Bob',
+        ORG_ID,
+        {
+          childId: CHILD_1,
+          subject: 'Maths',
+          reportType: 'Initial Assessment',
+          assessmentDate: '2026-11-29',
+          workingLevel: 'At Expected Standard',
+        }
+      );
+
+      expect(res.resumed).toBe(false);
+      expect(m.inserts).toHaveLength(1);
+      expect(m.inserts[0].val.createdBy).toBe('tutor-b-id');
+    });
+
 });

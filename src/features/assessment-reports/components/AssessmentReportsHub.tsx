@@ -887,7 +887,7 @@ export default function AssessmentReportsHub({
                               {report.status === 'draft' && isAuthor && (
                                 <>
                                   <Link
-                                    href={`/dashboard/assessments/${report.id}`}
+                                    href={`/dashboard/assessments/${report.id}?mode=edit`}
                                     className="min-h-[44px] px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-semibold hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent inline-flex items-center gap-1"
                                   >
                                     Resume Draft
@@ -906,19 +906,11 @@ export default function AssessmentReportsHub({
                               {report.status === 'rejected' && isAuthor && (
                                 <>
                                   <Link
-                                    href={`/dashboard/assessments/${report.id}`}
+                                    href={`/dashboard/assessments/${report.id}?mode=edit`}
                                     className="min-h-[44px] px-3 py-1.5 rounded-lg bg-danger text-on-accent text-xs font-semibold hover:bg-danger/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger inline-flex items-center gap-1"
                                   >
                                     Revise &amp; Resubmit
                                   </Link>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDeleteModalReport(report)}
-                                    className="min-h-[44px] px-2.5 py-1.5 rounded-lg text-danger hover:bg-danger-soft text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger inline-flex items-center gap-1"
-                                    aria-label="Delete draft"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                  </button>
                                 </>
                               )}
 

@@ -1,4 +1,5 @@
 import { requireTenantSession } from '@/lib/session';
+import { z } from 'zod';
 import { redirect, notFound } from 'next/navigation';
 import { getUserAccessibleCentres } from '@/lib/permissions';
 import {
@@ -33,6 +34,9 @@ export default async function NewAssessmentPage(props: {
 
   let initialReport: AssessmentReportItem | null = null;
   if (editId) {
+    if (!z.string().uuid().safeParse(editId).success) {
+      notFound();
+    }
     const raw = await getAssessmentReportById(
       editId,
       session.user.id,
@@ -40,6 +44,12 @@ export default async function NewAssessmentPage(props: {
       session.user.organisationId!
     );
     if (raw) {
+      const isAuthor = raw.createdBy === session.user.id;
+      const isManagerOrOwner = session.user.role === 'MANAGER' || session.user.role === 'ORG_OWNER';
+      const isEditable = (isAuthor || isManagerOrOwner) && (raw.status === 'draft' || raw.status === 'rejected' || (isManagerOrOwner && raw.status === 'submitted'));
+      if (!isEditable) {
+        notFound();
+      }
       initialReport = {
         ...raw,
         createdAt: raw.createdAt.toISOString(),

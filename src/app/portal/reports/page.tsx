@@ -35,7 +35,7 @@ export default async function ParentPortalReportsPage(props: {
   const allReports = await getParentVisibleAssessmentReports(
     parent.id,
     parent.organisationId
-  );
+  ).catch(() => []);
 
   // Filter by child or subject if requested in URL
   const filteredReports = allReports.filter((r) => {

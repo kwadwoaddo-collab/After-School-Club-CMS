@@ -1,4 +1,5 @@
 import { requireTenantSession } from '@/lib/session';
+import { z } from 'zod';
 import { notFound } from 'next/navigation';
 import {
   getAssessmentReportById,
@@ -21,6 +22,10 @@ export default async function AssessmentDetailPage(props: {
   const session = await requireTenantSession();
   const { id } = await props.params;
   const { mode } = await props.searchParams;
+
+  if (!z.string().uuid().safeParse(id).success) {
+    notFound();
+  }
 
   const raw = await getAssessmentReportById(
     id,
@@ -45,8 +50,9 @@ export default async function AssessmentDetailPage(props: {
   // If in draft or rejected mode, and user requests edit mode or is author resuming draft
   const isAuthor = raw.createdBy === session.user.id;
   const isManagerOrOwner = session.user.role === 'MANAGER' || session.user.role === 'ORG_OWNER';
+  const isEditableStatus = raw.status === 'draft' || raw.status === 'rejected' || (isManagerOrOwner && raw.status === 'submitted');
 
-  if (mode === 'edit' && (isAuthor || isManagerOrOwner) && session.user.role !== 'FRONT_DESK') {
+  if (mode === 'edit' && (isAuthor || isManagerOrOwner) && session.user.role !== 'FRONT_DESK' && isEditableStatus) {
     const accessibleCentres = await getUserAccessibleCentres(session.user.id);
     const enrolledStudents = await getEnrolledStudentsForStaff(
       session.user.id,

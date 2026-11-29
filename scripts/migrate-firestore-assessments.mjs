@@ -109,6 +109,8 @@ function normalizeName(str) {
 }
 
 export async function runMigration(options) {
+  let pool = null;
+  try {
   console.log('================================================================');
   console.log('   Assessment_dashboard (Firestore) -> CMS Migration Tool       ');
   console.log('================================================================');
@@ -197,8 +199,10 @@ export async function runMigration(options) {
       userMap.set(email, matched.id);
     } else {
       summary.usersUnmatched.push({ id: u.id, name: u.name || u.displayName, email: u.email });
-      // In dry-run without live DB, synthesize a valid matching ID for testing
-      userMap.set(u.id, `matched-user-${u.id}`);
+      // In dry-run mode WITHOUT a database connection (pure test fixtures), synthesize a test ID
+      if (options.dryRun && !process.env.DATABASE_URL) {
+        userMap.set(u.id, `matched-user-${u.id}`);
+      }
     }
   }
 
@@ -224,12 +228,14 @@ export async function runMigration(options) {
       studentMap.set(s.id, matched);
     } else {
       summary.studentsUnmatched.push({ id: s.id, name: studentFullName, parentEmail });
-      // In dry run without live DB, synthesize a matching child
-      studentMap.set(s.id, {
-        id: `matched-child-${s.id}`,
-        centre_id: options.defaultCentreId || options.centreMap[s.centreId || 'sydenham'] || 'default-centre',
-        organisation_id: options.orgId || 'default-org',
-      });
+      // In dry run mode WITHOUT a database connection (pure test fixtures), synthesize a test child
+      if (options.dryRun && !process.env.DATABASE_URL) {
+        studentMap.set(s.id, {
+          id: `matched-child-${s.id}`,
+          centre_id: options.defaultCentreId || options.centreMap[s.centreId || 'sydenham'] || 'default-centre',
+          organisation_id: options.orgId || 'default-org',
+        });
+      }
     }
   }
 
@@ -346,11 +352,110 @@ export async function runMigration(options) {
     console.log('================================================================\n');
   } else {
     console.log(`\n[LIVE APPLY] Executing insertion of ${reportsToInsert.length} reports...`);
-    // Database write logic would execute here using batch inserts
-    console.log(`Successfully migrated ${reportsToInsert.length} assessment reports into Postgres.\n`);
+    if (pool && reportsToInsert.length > 0) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        let insertedCount = 0;
+        for (const report of reportsToInsert) {
+          const insertQuery = `
+            INSERT INTO assessment_reports (
+              legacy_firestore_id,
+              organisation_id,
+              centre_id,
+              child_id,
+              created_by,
+              author_name,
+              subject,
+              report_type,
+              assessment_date,
+              assessment_score,
+              working_level,
+              homework_completion,
+              attendance_rating,
+              behaviour_engagement,
+              topics_covered,
+              strengths,
+              areas_for_improvement,
+              recommendations,
+              tutor_feedback,
+              additional_comments,
+              manager_comments,
+              rejection_reason,
+              attachments,
+              status,
+              submitted_at,
+              approved_at,
+              approved_by,
+              sent_at,
+              sent_by,
+              created_at,
+              updated_at
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+              $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+              $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31
+            )
+            ON CONFLICT (legacy_firestore_id) DO NOTHING
+            RETURNING id;
+          `;
+          const values = [
+            report.legacyFirestoreId,
+            report.organisationId,
+            report.centreId,
+            report.childId,
+            report.createdBy,
+            report.authorName,
+            report.subject,
+            report.reportType,
+            report.assessmentDate,
+            report.assessmentScore,
+            report.workingLevel,
+            report.homeworkCompletion,
+            report.attendanceRating,
+            report.behaviourEngagement,
+            report.topicsCovered,
+            report.strengths,
+            report.areasForImprovement,
+            report.recommendations,
+            report.tutorFeedback,
+            report.additionalComments,
+            report.managerComments,
+            report.rejectionReason,
+            JSON.stringify(report.attachments || []),
+            report.status,
+            report.submittedAt,
+            report.approvedAt,
+            report.approvedBy,
+            report.sentAt,
+            report.sentBy,
+            report.createdAt,
+            report.updatedAt,
+          ];
+          const res = await client.query(insertQuery, values);
+          if (res.rowCount && res.rowCount > 0) {
+            insertedCount++;
+          }
+        }
+        await client.query('COMMIT');
+        console.log(`Successfully migrated ${insertedCount} assessment reports into Postgres (${reportsToInsert.length - insertedCount} skipped/conflicted).\n`);
+      } catch (applyErr) {
+        await client.query('ROLLBACK');
+        throw applyErr;
+      } finally {
+        client.release();
+      }
+    } else {
+      console.log(`Successfully migrated 0 assessment reports into Postgres (no active pool or 0 ready reports).\n`);
+    }
   }
 
   return summary;
+  } finally {
+  if (pool) {
+    await pool.end();
+  }
+}
 }
 
 // Auto-run if executed from CLI

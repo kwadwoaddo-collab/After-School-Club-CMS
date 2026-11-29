@@ -9,6 +9,22 @@ const resend = isResendConfigured ? new Resend(resendApiKey) : null;
 const FROM_EMAIL = process.env.FROM_EMAIL || 'noreply@sprintscaleit.co.uk';
 const FROM_NAME = process.env.FROM_NAME || 'After School Club';
 
+
+function escapeHtml(text: string | null | undefined): string {
+  if (!text) return "";
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function isValidEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim());
+}
+
 export interface AssessmentReportEmailParams {
   parentEmail: string;
   parentName: string;
@@ -47,6 +63,16 @@ export async function sendAssessmentReportEmail(params: AssessmentReportEmailPar
   const portalUrl = `${getBaseUrl()}/portal`;
   const filename = pdfFilename || `Assessment_Report_${studentName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${reportDate}.pdf`;
 
+  const safeCentreName = escapeHtml(centreName || 'After School Club');
+  const safeParentName = escapeHtml(parentName || 'Parent/Guardian');
+  const safeStudentName = escapeHtml(studentName);
+  const safeSubject = escapeHtml(subject);
+  const safeReportType = escapeHtml(reportType);
+  const safeReportDate = escapeHtml(reportDate);
+  const safeWorkingLevel = escapeHtml(workingLevel);
+  const safeCentreEmail = escapeHtml(centreEmail);
+  const safeCentrePhone = escapeHtml(centrePhone);
+
   const html = `
 <!DOCTYPE html>
 <html lang="en">
@@ -58,16 +84,16 @@ export async function sendAssessmentReportEmail(params: AssessmentReportEmailPar
         <!-- Header -->
         <tr>
           <td style="background:#0f172a;padding:28px 32px;border-bottom:3px solid #14b8a6;">
-            <p style="margin:0;color:#14b8a6;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">${centreName || 'After School Club'}</p>
+            <p style="margin:0;color:#14b8a6;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">${safeCentreName}</p>
             <h1 style="margin:6px 0 0;color:#ffffff;font-size:20px;font-weight:600;">Student Assessment Report</h1>
           </td>
         </tr>
         <!-- Body -->
         <tr>
           <td style="padding:32px;">
-            <p style="margin:0 0 16px;color:#334155;font-size:15px;line-height:1.5;">Dear ${parentName || 'Parent/Guardian'},</p>
+            <p style="margin:0 0 16px;color:#334155;font-size:15px;line-height:1.5;">Dear ${safeParentName},</p>
             <p style="margin:0 0 20px;color:#334155;font-size:15px;line-height:1.5;">
-              Please find attached the latest assessment report for <strong>${studentName}</strong>.
+              Please find attached the latest assessment report for <strong>${safeStudentName}</strong>.
             </p>
 
             <!-- Summary Box -->
@@ -77,21 +103,21 @@ export async function sendAssessmentReportEmail(params: AssessmentReportEmailPar
                   <table width="100%" cellpadding="4" cellspacing="0">
                     <tr>
                       <td style="color:#64748b;font-size:13px;font-weight:600;width:140px;">Student:</td>
-                      <td style="color:#1e293b;font-size:13px;font-weight:600;">${studentName}</td>
+                      <td style="color:#1e293b;font-size:13px;font-weight:600;">${safeStudentName}</td>
                     </tr>
                     <tr>
                       <td style="color:#64748b;font-size:13px;font-weight:600;">Subject:</td>
-                      <td style="color:#1e293b;font-size:13px;">${subject}</td>
+                      <td style="color:#1e293b;font-size:13px;">${safeSubject}</td>
                     </tr>
                     <tr>
                       <td style="color:#64748b;font-size:13px;font-weight:600;">Assessment Type:</td>
-                      <td style="color:#1e293b;font-size:13px;">${reportType}</td>
+                      <td style="color:#1e293b;font-size:13px;">${safeReportType}</td>
                     </tr>
                     <tr>
                       <td style="color:#64748b;font-size:13px;font-weight:600;">Date:</td>
-                      <td style="color:#1e293b;font-size:13px;">${reportDate}</td>
+                      <td style="color:#1e293b;font-size:13px;">${safeReportDate}</td>
                     </tr>
-                    ${workingLevel ? `<tr><td style="color:#64748b;font-size:13px;font-weight:600;">Working Level:</td><td style="color:#1e293b;font-size:13px;">${workingLevel}</td></tr>` : ''}
+                    ${safeWorkingLevel ? `<tr><td style="color:#64748b;font-size:13px;font-weight:600;">Working Level:</td><td style="color:#1e293b;font-size:13px;">${safeWorkingLevel}</td></tr>` : ''}
                   </table>
                 </td>
               </tr>
@@ -111,17 +137,17 @@ export async function sendAssessmentReportEmail(params: AssessmentReportEmailPar
 
             <p style="margin:0 0 4px;color:#64748b;font-size:13px;line-height:1.5;">
               If you have any questions, please contact us at
-              ${centreEmail ? `<a href="mailto:${centreEmail}" style="color:#0f766e;text-decoration:underline;">${centreEmail}` : ''}
-              ${centrePhone ? ` or call <strong>${centrePhone}</strong>` : ''}.
+              ${safeCentreEmail ? `<a href="mailto:${safeCentreEmail}" style="color:#0f766e;text-decoration:underline;">${safeCentreEmail}</a>` : ''}
+              ${safeCentrePhone ? ` or call <strong>${safeCentrePhone}</strong>` : ''}.
             </p>
-            <p style="margin:24px 0 0;color:#334155;font-size:14px;">Kind regards,<br/><strong>${centreName || 'The Team'}</strong></p>
+            <p style="margin:24px 0 0;color:#334155;font-size:14px;">Kind regards,<br/><strong>${safeCentreName || 'The Team'}</strong></p>
           </td>
         </tr>
         <!-- Footer -->
         <tr>
           <td style="background:#0f172a;padding:16px 32px;text-align:center;">
             <p style="margin:0;color:#94a3b8;font-size:11px;">
-              ${[centreEmail, centrePhone, 'Confidential – For Parent/Guardian use only'].filter(Boolean).join(' | ')}
+              ${[safeCentreEmail, safeCentrePhone, 'Confidential – For Parent/Guardian use only'].filter(Boolean).join(' | ')}
             </p>
           </td>
         </tr>
@@ -141,10 +167,13 @@ export async function sendAssessmentReportEmail(params: AssessmentReportEmailPar
   }
 
   try {
+    const cleanFromName = (centreName || FROM_NAME).replace(/[^a-zA-Z0-9 ._-]/g, "").trim() || FROM_NAME;
+    const validatedReplyTo = isValidEmail(centreEmail) ? centreEmail!.trim() : undefined;
+
     const result = await resend.emails.send({
-      from: `${centreName || FROM_NAME} <${FROM_EMAIL}>`,
+      from: `${cleanFromName} <${FROM_EMAIL}>`,
       to: [parentEmail],
-      replyTo: centreEmail || undefined,
+      replyTo: validatedReplyTo,
       subject: `Assessment Report – ${studentName} – ${reportDate}`,
       html,
       attachments: [

@@ -33,7 +33,8 @@ export async function GET(
       organisationId: assessmentReports.organisationId,
       centreId: assessmentReports.centreId,
       centreName: centres.name,
-      centreEmail: centres.billingPhone,
+      centreEmail: centres.billingEmail,
+      centrePhone: centres.billingPhone,
       childId: assessmentReports.childId,
       childFirstName: children.firstName,
       childLastName: children.lastName,
@@ -122,7 +123,11 @@ export async function GET(
   }
 
   const studentFullName = `${report.childFirstName} ${report.childLastName}`.trim();
-  const parentFullName = [report.parentFirstName, report.parentLastName].filter(Boolean).join(' ') || 'Parent/Guardian';
+  // UK GDPR: Redact parent PII if accessed by TUTOR
+  const isTutor = staffSession?.user?.role === 'TUTOR';
+  const parentFullName = isTutor
+    ? '—'
+    : ([report.parentFirstName, report.parentLastName].filter(Boolean).join(' ') || 'Parent/Guardian');
 
   const pdfData: AssessmentReportPdfData = {
     report: {
