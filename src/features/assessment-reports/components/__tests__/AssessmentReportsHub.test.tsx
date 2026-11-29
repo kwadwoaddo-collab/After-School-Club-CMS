@@ -206,7 +206,7 @@ describe('AssessmentReportsHub Component', () => {
       fireEvent.click(screen.getByRole('tab', { name: /My Drafts/i }));
       const resumeLink = screen.getByRole('link', { name: /Resume Draft/i });
       expect(resumeLink).toBeTruthy();
-      expect(resumeLink.getAttribute('href')).toBe('/dashboard/assessments/rep-draft-1');
+      expect(resumeLink.getAttribute('href')).toBe('/dashboard/assessments/rep-draft-1?mode=edit');
     });
 
     it('does NOT display manager Approve or Reject buttons to a Tutor', () => {

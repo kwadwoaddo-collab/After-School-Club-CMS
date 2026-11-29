@@ -166,7 +166,7 @@ export async function runMigration(options) {
     try {
       const { drizzle } = await import('drizzle-orm/node-postgres');
       const pg = await import('pg');
-      const pool = new pg.default.Pool({ connectionString: process.env.DATABASE_URL });
+      pool = new pg.default.Pool({ connectionString: process.env.DATABASE_URL });
       dbClient = drizzle(pool);
 
       // Query existing CMS records for cross-reconciliation

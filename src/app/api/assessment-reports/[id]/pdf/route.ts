@@ -92,6 +92,12 @@ export async function GET(
           if (['approved', 'sent'].includes(report.status)) {
             isAuthorized = true;
           }
+        } else if (staffSession.user.role === 'TUTOR') {
+          // Tutors can only download approved/sent reports or their own draft/submitted/rejected reports
+          if (!['approved', 'sent'].includes(report.status) && report.createdBy !== staffSession.user.id) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+          }
+          isAuthorized = true;
         } else {
           isAuthorized = true;
         }

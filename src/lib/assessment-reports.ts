@@ -249,6 +249,11 @@ export async function getAssessmentReports(
     conditions.push(inArray(assessmentReports.status, ['approved', 'sent']));
   }
 
+  // TUTOR can view centre-wide approved/sent reports, but unapproved drafts/submitted/rejected are private to their author
+  if (role === 'TUTOR') {
+    conditions.push(or(inArray(assessmentReports.status, ['approved', 'sent']), eq(assessmentReports.createdBy, userId))!);
+  }
+
   const query = db
     .select({
       id: assessmentReports.id,
@@ -404,6 +409,11 @@ export async function getAssessmentReportById(
     return null;
   }
 
+  // TUTOR check: unapproved draft/submitted/rejected reports are private to their author
+  if (role === 'TUTOR' && !['approved', 'sent'].includes(report.status) && report.createdBy !== userId) {
+    return null;
+  }
+
   return sanitizeReportRowForRole(report, role);
 }
 
@@ -463,17 +473,15 @@ export async function createOrResumeAssessmentReport(
     }
   }
 
-  // Check for existing open draft: (childId, subject, reportType, and scoped to author for tutors)
+  // Check for existing open draft: (childId, subject, reportType, scoped to author across all roles)
   const draftConditions = [
     eq(assessmentReports.organisationId, orgId),
     eq(assessmentReports.childId, input.childId),
     eq(assessmentReports.subject, input.subject),
     eq(assessmentReports.reportType, input.reportType),
     eq(assessmentReports.status, 'draft'),
+    eq(assessmentReports.createdBy, userId),
   ];
-  if (userRole === 'TUTOR') {
-    draftConditions.push(eq(assessmentReports.createdBy, userId));
-  }
 
   const [existingDraft] = await db
     .select()

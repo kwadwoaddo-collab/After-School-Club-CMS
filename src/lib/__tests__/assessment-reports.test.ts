@@ -738,4 +738,106 @@ describe('Assessment Reports — RBAC, UK GDPR & State Machine', () => {
       expect(m.inserts[0].val.createdBy).toBe('tutor-b-id');
     });
 
+  describe("REG-03: Cross-Tutor Privacy and Access Control", () => {
+    it("denies Tutor B from accessing Tutor A unapproved draft/submitted/rejected report via getAssessmentReportById", async () => {
+      m.accessibleCentres.mockResolvedValue([CENTRE_A]);
+
+      m.selectQueue.push([
+        {
+          id: "report-a-draft",
+          organisationId: ORG_ID,
+          centreId: CENTRE_A,
+          createdBy: "user-tutor-a",
+          status: "draft",
+          subject: "Maths",
+          reportType: "Initial Assessment",
+          childFirstName: "Alice",
+          childLastName: "Smith",
+        },
+      ]);
+
+      const result = await getAssessmentReportById("report-a-draft", "user-tutor-b", "TUTOR", ORG_ID);
+      expect(result).toBeNull();
+    });
+
+    it("denies Tutor B from accessing Tutor A rejected report via getAssessmentReportById (preventing manager comments leak)", async () => {
+      m.accessibleCentres.mockResolvedValue([CENTRE_A]);
+
+      m.selectQueue.push([
+        {
+          id: "report-a-rejected",
+          organisationId: ORG_ID,
+          centreId: CENTRE_A,
+          createdBy: "user-tutor-a",
+          status: "rejected",
+          rejectionReason: "Needs more detailed working level evidence",
+          subject: "English",
+          reportType: "Half-Termly",
+          childFirstName: "Bob",
+          childLastName: "Jones",
+        },
+      ]);
+
+      const result = await getAssessmentReportById("report-a-rejected", "user-tutor-b", "TUTOR", ORG_ID);
+      expect(result).toBeNull();
+    });
+
+    it("allows Tutor B to view Tutor A approved report via getAssessmentReportById with parent PII redacted", async () => {
+      m.accessibleCentres.mockResolvedValue([CENTRE_A]);
+
+      m.selectQueue.push([
+        {
+          id: "report-a-approved",
+          organisationId: ORG_ID,
+          centreId: CENTRE_A,
+          createdBy: "user-tutor-a",
+          status: "approved",
+          subject: "Maths",
+          reportType: "Initial Assessment",
+          childFirstName: "Alice",
+          childLastName: "Smith",
+          parentFirstName: "Secret",
+          parentLastName: "Parent",
+          parentEmail: "secret@parent.test",
+        },
+      ]);
+
+      const result = await getAssessmentReportById("report-a-approved", "user-tutor-b", "TUTOR", ORG_ID);
+      expect(result).not.toBeNull();
+      expect(result?.id).toBe("report-a-approved");
+      expect((result as any).parentFirstName).toBeUndefined();
+      expect((result as any).parentLastName).toBeUndefined();
+      expect((result as any).parentEmail).toBeUndefined();
+    });
+
+    it("scopes draft deduplication in createOrResumeAssessmentReport to author userId across all roles (including MANAGER)", async () => {
+      m.selectQueue.push([
+        {
+          id: CHILD_1,
+          centreId: CENTRE_A,
+          isRegistered: true,
+          status: "active",
+        },
+      ]);
+      m.selectQueue.push([]);
+
+      const res = await createOrResumeAssessmentReport(
+        "manager-m-id",
+        "MANAGER",
+        "Manager Mary",
+        ORG_ID,
+        {
+          childId: CHILD_1,
+          subject: "Maths",
+          reportType: "Initial Assessment",
+          assessmentDate: "2026-11-29",
+          workingLevel: "At Expected Standard",
+        }
+      );
+
+      expect(res.resumed).toBe(false);
+      expect(m.inserts).toHaveLength(1);
+      expect(m.inserts[0].val.createdBy).toBe("manager-m-id");
+    });
+  });
 });

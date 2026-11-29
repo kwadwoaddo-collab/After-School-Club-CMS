@@ -188,4 +188,85 @@ describe('GET /api/assessment-reports/[id]/pdf', () => {
 
     expect(res.status).toBe(404);
   });
+  it("denies Tutor B from downloading Tutor A unapproved report (403 Forbidden)", async () => {
+    m.staffSession = {
+      user: {
+        id: "user-tutor-b",
+        role: "TUTOR",
+        organisationId: ORG_ID,
+      },
+    };
+
+    m.selectQueue.push([
+      {
+        id: VALID_ID,
+        organisationId: ORG_ID,
+        centreId: CENTRE_ID,
+        centreName: "Sydenham Centre",
+        centreEmail: "sydenham@example.test",
+        centrePhone: "02081234567",
+        childId: "child-1",
+        childFirstName: "Alice",
+        childLastName: "Smith",
+        childSchoolYear: "Year 4",
+        createdBy: "user-tutor-a",
+        authorName: "Tutor Alice",
+        subject: "Maths",
+        reportType: "Initial Assessment",
+        assessmentDate: "2026-11-29",
+        workingLevel: "At Expected Standard",
+        status: "draft",
+        parentFirstName: "Secret",
+        parentLastName: "Parent",
+      },
+    ]);
+
+    const req = new NextRequest(`http://localhost:3000/api/assessment-reports/${VALID_ID}/pdf`);
+    const res = await GET(req, { params: Promise.resolve({ id: VALID_ID }) });
+
+    expect(res.status).toBe(403);
+    expect(m.renderPdf).not.toHaveBeenCalled();
+  });
+
+  it("allows Tutor B to download Tutor A approved report (with parentName redacted to —)", async () => {
+    m.staffSession = {
+      user: {
+        id: "user-tutor-b",
+        role: "TUTOR",
+        organisationId: ORG_ID,
+      },
+    };
+
+    m.selectQueue.push([
+      {
+        id: VALID_ID,
+        organisationId: ORG_ID,
+        centreId: CENTRE_ID,
+        centreName: "Sydenham Centre",
+        centreEmail: "sydenham@example.test",
+        centrePhone: "02081234567",
+        childId: "child-1",
+        childFirstName: "Alice",
+        childLastName: "Smith",
+        childSchoolYear: "Year 4",
+        createdBy: "user-tutor-a",
+        authorName: "Tutor Alice",
+        subject: "Maths",
+        reportType: "Initial Assessment",
+        assessmentDate: "2026-11-29",
+        workingLevel: "At Expected Standard",
+        status: "approved",
+        parentFirstName: "Bob",
+        parentLastName: "Smith",
+      },
+    ]);
+
+    const req = new NextRequest(`http://localhost:3000/api/assessment-reports/${VALID_ID}/pdf`);
+    const res = await GET(req, { params: Promise.resolve({ id: VALID_ID }) });
+
+    expect(res.status).toBe(200);
+    expect(m.renderPdf).toHaveBeenCalledOnce();
+    const pdfDataArg = m.renderPdf.mock.calls[0][0];
+    expect(pdfDataArg.student.parentName).toBe("—");
+  });
 });
