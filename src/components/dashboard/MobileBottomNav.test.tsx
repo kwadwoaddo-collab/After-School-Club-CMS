@@ -35,6 +35,16 @@ describe('MobileBottomNav visibility', () => {
         expect(html).toBe('');
     });
 
+
+    it("includes Assessments in TUTOR mobile bottom navigation", () => {
+        mockCollapsed.value = true;
+        const html = renderNav({ userRole: "TUTOR" });
+        expect(html).toContain("href=\"/dashboard/assessments\"");
+        expect(html).toContain("Assessments");
+        expect(html).toContain("Attendance");
+        expect(html).toContain("Dashboard");
+    });
+
     it('filters nav items by role and caps at 5', () => {
         mockCollapsed.value = true;
         const html = renderNav({ userRole: 'TUTOR' });

@@ -97,6 +97,16 @@ describe('Sidebar Polish (R2) Enhancements', () => {
         expect(html).toContain('Session Ledger');
     });
 
+
+    it("renders Assessments link for all 4 roles (ORG_OWNER, MANAGER, FRONT_DESK, TUTOR)", () => {
+        mockCollapsed.value = false;
+        for (const role of ["ORG_OWNER", "MANAGER", "FRONT_DESK", "TUTOR"]) {
+            const html = renderSidebar({ userRole: role });
+            expect(html).toContain("href=\"/dashboard/assessments\"");
+            expect(html).toContain("Assessments");
+        }
+    });
+
     it('renders the user profile footer with initials, name, and role', () => {
         mockCollapsed.value = false;
         const html = renderSidebar();

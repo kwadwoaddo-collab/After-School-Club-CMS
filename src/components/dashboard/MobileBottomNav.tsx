@@ -11,6 +11,7 @@ import {
     ClipboardCheck,
     ClipboardList,
     UserCircle2,
+    GraduationCap,
 } from 'lucide-react';
 import { useSidebar } from './SidebarContext';
 
@@ -25,12 +26,13 @@ const ROLE_NAV: Record<string, string[]> = {
     // Sidebar (3L A-2) and page gate both permit FRONT_DESK access to Registrations;
     // the mobile nav was the sole remaining inconsistency.
     FRONT_DESK: ['Dashboard', 'Students', 'Registrations'],
-    TUTOR: ['Dashboard', 'Attendance'],
+    TUTOR: ['Dashboard', 'Attendance', 'Assessments'],
 };
 
 const ALL_NAV = [
     { name: 'Dashboard', icon: LayoutGrid, href: '/dashboard', exact: true },
     { name: 'Attendance', icon: ClipboardCheck, href: '/dashboard/attendance', exact: false },
+    { name: 'Assessments', icon: GraduationCap, href: '/dashboard/assessments', exact: false },
     { name: 'Centres', icon: School, href: '/dashboard/centres', exact: false },
     { name: 'Team', icon: UserCircle2, href: '/dashboard/staff', exact: false },
     { name: 'Students', icon: Users, href: '/dashboard/students', exact: false },

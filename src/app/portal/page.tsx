@@ -3,8 +3,9 @@ import { getCurrentParent } from '@/lib/parent-auth';
 import { formatSchoolYearLabel } from '@/lib/school-year';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
+import { getParentVisibleAssessmentReports } from '@/lib/assessment-reports';
 import {
-    CalendarCheck, CalendarPlus, Users, ChevronRight, Clock,
+    CalendarCheck, GraduationCap, Download, CalendarPlus, Users, ChevronRight, Clock,
     MapPin, ArrowRight, LogOut, AlertTriangle, CalendarClock, CreditCard
 } from 'lucide-react';
 import { CancelBookingButton } from '@/features/portal/components/CancelBookingButton';
@@ -35,7 +36,7 @@ export default async function PortalDashboard() {
     // - Notifications
     // - Genuinely outstanding invoices (excluding draft, void, paid at DB level)
     // - Booking attendee child mappings
-    const [notifications, outstandingInvoices, attendeeRows] = await Promise.all([
+    const [notifications, outstandingInvoices, attendeeRows, assessmentReports] = await Promise.all([
         getNotifications(),
         db.query.invoices.findMany({
             where: and(
@@ -53,6 +54,7 @@ export default async function PortalDashboard() {
                 where: inArray(bookingAttendees.bookingId, bookingIds),
             })
             : Promise.resolve([]),
+        getParentVisibleAssessmentReports(parent.id, parent.organisationId).catch(() => []),
     ]);
 
     const unreadCount = notifications.filter(n => !n.readAt).length;
@@ -214,19 +216,124 @@ export default async function PortalDashboard() {
                             </span>
                         </div>
                     )}
-                    <Link
-                        href="/portal/book"
-                        className="flex items-center gap-4 bg-accent-soft border border-accent/30 hover:border-accent/60 hover:bg-accent-soft transition-all p-5 rounded-2xl group"
-                    >
-                        <div className="w-12 h-12 bg-accent-soft text-accent rounded-xl flex items-center justify-center border border-accent/30 group-hover:bg-accent-soft transition-colors shrink-0">
-                            <CalendarPlus className="w-6 h-6" aria-hidden="true" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Link
+                            href="/portal/book"
+                            className="flex items-center gap-4 bg-accent-soft border border-accent/30 hover:border-accent/60 hover:bg-accent-soft transition-all p-5 rounded-2xl group"
+                        >
+                            <div className="w-12 h-12 bg-accent-soft text-accent rounded-xl flex items-center justify-center border border-accent/30 group-hover:bg-accent-soft transition-colors shrink-0">
+                                <CalendarPlus className="w-6 h-6" aria-hidden="true" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                                <h2 className="font-bold text-text text-lg">Book a Session</h2>
+                                <p className="text-sm text-text-muted truncate">Reserve a new slot for your child</p>
+                            </div>
+                            <ArrowRight className="w-5 h-5 text-accent opacity-60 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" aria-hidden="true" />
+                        </Link>
+
+                        <Link
+                            href="/portal/reports"
+                            className="flex items-center gap-4 bg-surface border border-border hover:border-accent/40 hover:bg-surface-elevated transition-all p-5 rounded-2xl group shadow-xs"
+                        >
+                            <div className="w-12 h-12 bg-accent-soft/50 text-accent rounded-xl flex items-center justify-center border border-accent/20 group-hover:bg-accent-soft transition-colors shrink-0">
+                                <GraduationCap className="w-6 h-6" aria-hidden="true" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                                <h2 className="font-bold text-text text-lg">Academic Reports</h2>
+                                <p className="text-sm text-text-muted truncate">
+                                    {assessmentReports.length > 0
+                                        ? `${assessmentReports.length} report(s) available • PDF download`
+                                        : 'View published tutor progress reports'}
+                                </p>
+                            </div>
+                            <ArrowRight className="w-5 h-5 text-text-muted opacity-60 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" aria-hidden="true" />
+                        </Link>
+                    </div>
+                </section>
+
+                {/* Academic Assessment Reports Section */}
+                <section>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2">
+                            <GraduationCap className="w-5 h-5 text-accent" aria-hidden="true" />
+                            <h2 className="text-xl font-bold text-text">Academic Progress &amp; Reports</h2>
                         </div>
-                        <div className="flex-1">
-                            <h2 className="font-bold text-text text-lg">Book a Session</h2>
-                            <p className="text-sm text-text-muted">Reserve a new slot for your child — no payment needed now.</p>
+                        {assessmentReports.length > 0 && (
+                            <Link
+                                href="/portal/reports"
+                                className="text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1 min-h-[44px]"
+                            >
+                                <span>View all ({assessmentReports.length})</span>
+                                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            </Link>
+                        )}
+                    </div>
+
+                    {assessmentReports.length === 0 ? (
+                        <div className="bg-surface rounded-xl border border-border p-6 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-4">
+                            <div>
+                                <h3 className="font-bold text-text text-base">No assessment reports published yet</h3>
+                                <p className="text-xs text-text-muted mt-1 max-w-xl leading-relaxed">
+                                    When tutors complete termly academic assessments and working standard evaluations, official reports will appear here for you to review and download as signed PDFs.
+                                </p>
+                            </div>
+                            <Link
+                                href="/portal/reports"
+                                className="min-h-[44px] px-4 py-2 rounded-xl bg-surface-elevated border border-border text-xs font-semibold text-text hover:bg-surface transition-colors shrink-0 inline-flex items-center justify-center"
+                            >
+                                Learn more
+                            </Link>
                         </div>
-                        <ArrowRight className="w-5 h-5 text-accent opacity-60 group-hover:opacity-100 group-hover:translate-x-1 transition-all" aria-hidden="true" />
-                    </Link>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {assessmentReports.slice(0, 2).map((rep: any) => (
+                                <div
+                                    key={rep.id}
+                                    className="bg-surface p-5 rounded-xl border border-border hover:border-accent/30 transition-all flex flex-col justify-between space-y-3"
+                                >
+                                    <div>
+                                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent/20">
+                                                {rep.childFirstName} {rep.childLastName}
+                                            </span>
+                                            <span className="text-xs font-medium text-text-muted">
+                                                {rep.assessmentDate}
+                                            </span>
+                                        </div>
+                                        <h3 className="font-bold text-text text-base">
+                                            {rep.subject} — {rep.reportType}
+                                        </h3>
+                                        <div className="text-xs text-text-muted mt-0.5">
+                                            Level: <strong className="text-text">{rep.workingLevel}</strong>
+                                            {rep.assessmentScore != null && ` • Score: ${rep.assessmentScore}%`}
+                                        </div>
+                                        {rep.strengths && (
+                                            <p className="text-xs text-text-secondary mt-2 line-clamp-2 leading-relaxed">
+                                                <strong>Strengths:</strong> {rep.strengths}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="pt-2 border-t border-border flex items-center justify-between">
+                                        <Link
+                                            href="/portal/reports"
+                                            className="text-xs font-semibold text-text-muted hover:text-text min-h-[44px] inline-flex items-center"
+                                        >
+                                            View Details
+                                        </Link>
+                                        <a
+                                            href={`/api/assessment-reports/${rep.id}/pdf`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-semibold hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-accent inline-flex items-center gap-1.5"
+                                        >
+                                            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                                            <span>PDF</span>
+                                        </a>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </section>
 
                 {/* Children Section */}
