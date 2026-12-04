@@ -92,7 +92,73 @@ describe('ArchiveCentreDialog', () => {
         const alert = await screen.findByText(/Outstanding items/);
         expect(alert.parentElement?.textContent).toMatch(/2 unpaid invoices and 1 upcoming booking\b/);
         fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: 'Dagenham' } });
-        expect((screen.getByRole('button', { name: 'Remove centre' }) as HTMLButtonElement).disabled).toBe(false);
+        const confirm = screen.getByRole('button', { name: 'Remove centre' }) as HTMLButtonElement;
+        // Typed name alone is not enough: the open-items tick-box is required too.
+        expect(confirm.disabled).toBe(true);
+        fireEvent.click(screen.getByLabelText(/I understand this centre has unpaid invoices/));
+        expect(confirm.disabled).toBe(false);
+    });
+
+    it('sends acknowledgeOpenItems: true only after the tick-box when the centre has open items', async () => {
+        const fetchMock = mockFetch({ impact: { ...IMPACT, counts: { ...IMPACT.counts, unpaidInvoices: 1 } } });
+        const props = renderDialog();
+        await screen.findByText(/Outstanding items/);
+        fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: 'Dagenham' } });
+        fireEvent.click(screen.getByLabelText(/I understand this centre has unpaid invoices/));
+        fireEvent.click(screen.getByRole('button', { name: 'Remove centre' }));
+        await waitFor(() => expect(props.onArchived).toHaveBeenCalledTimes(1));
+        const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/archive'))!;
+        expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ confirmName: 'Dagenham', acknowledgeOpenItems: true });
+    });
+
+    it('does not send acknowledgeOpenItems when there are no open items', async () => {
+        const fetchMock = mockFetch({});
+        renderDialog();
+        await screen.findByText('Children');
+        expect(screen.queryByLabelText(/I understand this centre has unpaid invoices/)).toBeNull();
+        fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: 'Dagenham' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Remove centre' }));
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/archive'))).toBe(true));
+        const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/archive'))!;
+        expect(JSON.parse((call[1] as RequestInit).body as string)).not.toHaveProperty('acknowledgeOpenItems');
+    });
+
+    it('on a 409 OPEN_ITEMS_ACK_REQUIRED shows the tick-box, then resends with acknowledgeOpenItems', async () => {
+        let archiveCalls = 0;
+        const bodies: unknown[] = [];
+        vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+            if (String(url).endsWith('/archive-impact')) return { ok: true, json: async () => IMPACT } as Response;
+            archiveCalls++;
+            bodies.push(JSON.parse(init!.body as string));
+            if (archiveCalls === 1) {
+                return { ok: false, status: 409, json: async () => ({ code: 'OPEN_ITEMS_ACK_REQUIRED', error: 'open items', counts: {} }) } as unknown as Response;
+            }
+            return { ok: true, status: 200, json: async () => ({ ok: true }) } as unknown as Response;
+        }));
+        const props = renderDialog();
+        await screen.findByText('Children');
+        fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: 'Dagenham' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Remove centre' }));
+        const alert = await screen.findByText(/Tick the box below/);
+        expect(alert.getAttribute('role')).toBe('alert');
+        expect(props.onArchived).not.toHaveBeenCalled();
+        const confirm = screen.getByRole('button', { name: 'Remove centre' }) as HTMLButtonElement;
+        expect(confirm.disabled).toBe(true);
+        fireEvent.click(screen.getByLabelText(/I understand this centre has unpaid invoices/));
+        fireEvent.click(confirm);
+        await waitFor(() => expect(props.onArchived).toHaveBeenCalledTimes(1));
+        expect(bodies[0]).not.toHaveProperty('acknowledgeOpenItems');
+        expect(bodies[1]).toMatchObject({ acknowledgeOpenItems: true });
+    });
+
+    it('treats a 409 LAST_ACTIVE_CENTRE differently: shows its message and no tick-box', async () => {
+        mockFetch({ post: { ok: false, status: 409, body: { code: 'LAST_ACTIVE_CENTRE', error: 'You cannot archive your last active centre.' } } });
+        renderDialog();
+        await screen.findByText('Children');
+        fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: 'Dagenham' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Remove centre' }));
+        await screen.findByText('You cannot archive your last active centre.');
+        expect(screen.queryByLabelText(/I understand this centre has unpaid invoices/)).toBeNull();
     });
 
     it('accepts upcomingBookings as an alias and works without centreName/isLastActiveCentre in the payload', async () => {

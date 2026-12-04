@@ -49,12 +49,16 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
     const descId = useId();
     const inputId = useId();
     const reasonId = useId();
+    const ackId = useId();
     const [impact, setImpact] = useState<ArchiveImpact | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [typed, setTyped] = useState('');
     const [reason, setReason] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
+    /** Set when the server answers 409 OPEN_ITEMS_ACK_REQUIRED, or up-front from the impact counts. */
+    const [serverRequiresAck, setServerRequiresAck] = useState(false);
+    const [acknowledged, setAcknowledged] = useState(false);
 
     const handleClose = () => {
         if (!submitting) onClose();
@@ -69,6 +73,8 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
         setTyped('');
         setReason('');
         setSubmitError(null);
+        setServerRequiresAck(false);
+        setAcknowledged(false);
         (async () => {
             try {
                 const res = await fetch(`/api/centres/${centreId}/archive-impact`, { cache: 'no-store' });
@@ -89,7 +95,8 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
     const blockedLast = impact?.isLastActiveCentre === true;
     const upcoming = impact ? (impact.counts.futureBookings ?? impact.counts.upcomingBookings ?? 0) : 0;
     const hasOutstanding = !!impact && (impact.counts.unpaidInvoices > 0 || upcoming > 0);
-    const canSubmit = !!impact && !blockedLast && !submitting && isConfirmationMatch(typed, centreName);
+    const needsAck = hasOutstanding || serverRequiresAck;
+    const canSubmit = !!impact && !blockedLast && !submitting && isConfirmationMatch(typed, centreName) && (!needsAck || acknowledged);
 
     const submit = async () => {
         if (!canSubmit) return;
@@ -99,11 +106,19 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
             const res = await fetch(`/api/centres/${centreId}/archive`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ confirmName: typed.trim(), reason: reason.trim() || undefined }),
+                body: JSON.stringify({ confirmName: typed.trim(), reason: reason.trim() || undefined, ...(acknowledged ? { acknowledgeOpenItems: true } : {}) }),
             });
             if (!res.ok) {
-                const body = (await res.json().catch(() => ({}))) as { error?: string };
-                setSubmitError(res.status === 409 ? (body.error || 'This is your only active centre, so it cannot be removed.') : (body.error || 'Could not remove this centre. Nothing was changed.'));
+                const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+                if (res.status === 409 && body.code === 'OPEN_ITEMS_ACK_REQUIRED') {
+                    setServerRequiresAck(true);
+                    setAcknowledged(false);
+                    setSubmitError('This centre has unpaid invoices or upcoming bookings. Tick the box below to confirm you want to remove it anyway.');
+                } else if (res.status === 409) {
+                    setSubmitError(body.error || 'This is your only active centre, so it cannot be removed.');
+                } else {
+                    setSubmitError(body.error || 'Could not remove this centre. Nothing was changed.');
+                }
                 return;
             }
             onArchived();
@@ -217,6 +232,22 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
                         />
                     </div>
                 </div>
+
+                {needsAck && impact && (
+                    <div className="mt-4">
+                        <label htmlFor={ackId} className="flex items-start gap-3 min-h-11 cursor-pointer text-small-body text-text">
+                            <input
+                                id={ackId}
+                                type="checkbox"
+                                checked={acknowledged}
+                                onChange={(e) => setAcknowledged(e.target.checked)}
+                                disabled={submitting}
+                                className="mt-0.5 h-5 w-5 flex-shrink-0 accent-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            />
+                            <span>I understand this centre has unpaid invoices or upcoming bookings, and I want to remove it anyway.</span>
+                        </label>
+                    </div>
+                )}
 
                 {submitError && (
                     <p role="alert" className="mt-4 text-small-body font-medium text-danger">{submitError}</p>
