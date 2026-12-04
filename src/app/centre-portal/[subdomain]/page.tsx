@@ -1,6 +1,6 @@
 import { db } from '@/db';
 import { centres, organisations } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { getTrustedApplicationUrl } from '@/lib/base-url';
 import { CalendarDays, ClipboardList, MapPin, Clock, ArrowRight, Phone, Mail } from 'lucide-react';
@@ -13,7 +13,7 @@ interface Props {
 
 async function resolvePortalBySubdomain(subdomain: string) {
     const centre = await db.query.centres.findFirst({
-        where: eq(centres.subdomain, subdomain),
+        where: and(eq(centres.subdomain, subdomain), isNull(centres.archivedAt)),
         columns: {
             id: true, name: true, address: true, operatingHours: true,
             organisationId: true, slug: true, billingPhone: true, billingEmail: true,
@@ -38,6 +38,7 @@ async function resolvePortalBySubdomain(subdomain: string) {
         },
         with: {
             centres: {
+                where: isNull(centres.archivedAt),
                 columns: { id: true, name: true, slug: true, address: true },
             },
         },

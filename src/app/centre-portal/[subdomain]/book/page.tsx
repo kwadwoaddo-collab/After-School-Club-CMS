@@ -1,6 +1,6 @@
 import { db } from '@/db';
 import { centres, organisations } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
 import { getTrustedApplicationUrl } from '@/lib/base-url';
 import BookingForm from '@/features/bookings/components/BookingForm';
@@ -14,7 +14,7 @@ interface Props {
 
 async function resolveBookBySubdomain(subdomain: string) {
     const centre = await db.query.centres.findFirst({
-        where: eq(centres.subdomain, subdomain),
+        where: and(eq(centres.subdomain, subdomain), isNull(centres.archivedAt)),
     });
 
     if (centre) {

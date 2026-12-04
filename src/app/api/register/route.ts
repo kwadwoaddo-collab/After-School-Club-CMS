@@ -236,7 +236,8 @@ export async function POST(req: NextRequest) {
             const centre = await db.query.centres.findFirst({
                 where: and(
                     eq(centres.id, effectiveCentreId),
-                    eq(centres.organisationId, org.id)
+                    eq(centres.organisationId, org.id),
+                    isNull(centres.archivedAt)
                 ),
                 columns: { id: true, name: true },
             });
