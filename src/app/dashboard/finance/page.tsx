@@ -3,7 +3,7 @@ import { requireTenantSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { db } from '@/db';
-import { invoices } from '@/db/schema';
+import { centres, invoices } from '@/db/schema';
 import { eq, asc, desc, and, count, inArray } from 'drizzle-orm';
 import { Download, CreditCard } from 'lucide-react';
 import { resolveActiveCentreId } from '@/lib/centre-filter';
@@ -125,9 +125,11 @@ export default async function FinancePage(props: {
 
             const centreFilter = activeCentreId !== 'all'
                 ? eq(invoices.centreId, activeCentreId)
-                : validCentreIds.length > 0
-                    ? inArray(invoices.centreId, validCentreIds)
-                    : inArray(invoices.centreId, []);
+                : isOwner
+                    ? undefined
+                    : validCentreIds.length > 0
+                        ? inArray(invoices.centreId, validCentreIds)
+                        : inArray(invoices.centreId, []);
 
             let dbStatusFilter = undefined;
             if (statusFilter === 'paid') {
@@ -154,10 +156,20 @@ export default async function FinancePage(props: {
             );
 
             if (ledgerView) {
+                const ledgerCentres = db.query?.centres?.findMany
+                    ? await db.query.centres.findMany({
+                          where: eq(centres.organisationId, organisationId),
+                          columns: { id: true, name: true, archivedAt: true },
+                          orderBy: (c, { asc: ascFn }) => [ascFn(c.name)],
+                      })
+                    : orgCentres;
                 const ledger = await fetchOwnerCashReceiptsLedger({
                     userId,
                     organisationId,
-                    centres: orgCentres.map((c: { id: string; name: string }) => ({ id: c.id, name: c.name })),
+                    centres: (ledgerCentres ?? orgCentres).map((c: { id: string; name: string; archivedAt?: Date | string | null }) => ({
+                        id: c.id,
+                        name: c.archivedAt ? `${c.name} (Archived)` : c.name,
+                    })),
                     activeCentreId,
                     selectedMonth: searchParams.month,
                 });
@@ -178,7 +190,7 @@ export default async function FinancePage(props: {
                     columns: { id:true, invoiceNumber:true, organisationId:true, centreId:true, parentId:true, childId:true, billingConfigId:true, amount:true, status:true, serviceType:true, invoiceDate:true, dueDate:true, billingPeriodStart:true, billingPeriodEnd:true, createdAt:true, coveredChildrenJson:true },
                     extras: { needsBillingReview: draftLifecycleReviewSql().as('needs_billing_review') },
                     with: {
-                        centre: { columns: { id:true, name:true } },
+                        centre: { columns: { id:true, name:true, archivedAt:true } },
                         child: { columns: { id:true, firstName:true, lastName:true } },
                         parent: { columns: { id:true, firstName:true, lastName:true, phone:true, deletedAt:true } },
                         payments: { columns: { id:true, amount:true, status:true, reversedAt:true, recordedAt:true } },

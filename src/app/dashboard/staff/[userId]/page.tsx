@@ -107,7 +107,9 @@ export default async function EditStaffPage({ params }: PageProps) {
 
     const allCentres = accessibleCentres;
     const ownerCount = Math.max(1, (ownerRows ?? []).length);
-    const currentAssignments = orgScopedMemberships.map((m: any) => m.centreId);
+    const currentAssignments = orgScopedMemberships
+        .filter((m: any) => accessibleCentreIds.has(m.centreId))
+        .map((m: any) => m.centreId);
 
     const initials = (() => {
         if (staffMember.firstName && staffMember.lastName) {

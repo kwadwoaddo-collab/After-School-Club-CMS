@@ -411,6 +411,14 @@ export async function createWhatsAppBroadcast(data: {
     }
   }
 
+  if (resolvedCentreId) {
+    try {
+      await assertCentreActive(resolvedCentreId, organisationId);
+    } catch {
+      return { success: false, count: 0, sent: 0, failed: 0, error: 'Centre not found or archived' };
+    }
+  }
+
   if (!data.audienceParentIds || data.audienceParentIds.length === 0) {
     return {
       success: false,
@@ -605,17 +613,26 @@ export async function markWhatsAppDeliverySent(deliveryId: string) {
     return { success: false, error: 'Only WhatsApp queue deliveries can be marked manually' };
   }
 
+  const [parentBroadcast] = await db
+    .select({ centreId: broadcasts.centreId })
+    .from(broadcasts)
+    .where(and(
+      eq(broadcasts.id, delivery.broadcastId),
+      eq(broadcasts.organisationId, organisationId),
+    ));
+
   if (userRole !== 'ORG_OWNER') {
-    const [parentBroadcast] = await db
-      .select({ centreId: broadcasts.centreId })
-      .from(broadcasts)
-      .where(and(
-        eq(broadcasts.id, delivery.broadcastId),
-        eq(broadcasts.organisationId, organisationId),
-      ));
     const accessibleCentreIds = await getUserAccessibleCentreIds(session.user.id);
     if (!parentBroadcast?.centreId || !accessibleCentreIds.includes(parentBroadcast.centreId)) {
       return { success: false, error: 'Unauthorized: No access to this centre' };
+    }
+  }
+
+  if (parentBroadcast?.centreId) {
+    try {
+      await assertCentreActive(parentBroadcast.centreId, organisationId);
+    } catch {
+      return { success: false, error: 'Centre not found or archived' };
     }
   }
 

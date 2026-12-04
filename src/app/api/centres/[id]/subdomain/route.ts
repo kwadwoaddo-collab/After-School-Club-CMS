@@ -50,7 +50,7 @@ export async function PATCH(
     }
 
     if (subdomain === '' || subdomain === null || subdomain === undefined) {
-        await db.update(centres).set({ subdomain: null }).where(and(eq(centres.id, centreId), eq(centres.organisationId, session.user.organisationId)));
+        await db.update(centres).set({ subdomain: null }).where(and(eq(centres.id, centreId), eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt)));
         return NextResponse.json({ success: true, subdomain: null });
     }
 
