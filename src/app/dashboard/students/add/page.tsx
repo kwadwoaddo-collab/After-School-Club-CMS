@@ -32,7 +32,7 @@ export default async function AddStudentPage({
         accessibleCentres = await db
             .select({ id: centres.id, name: centres.name })
             .from(centres)
-            .where(eq(centres.organisationId, session.user.organisationId));
+            .where(and(eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt)));
     } else {
         const centreIds = await getUserAccessibleCentreIds(session.user.id);
         if (centreIds.length === 0) {

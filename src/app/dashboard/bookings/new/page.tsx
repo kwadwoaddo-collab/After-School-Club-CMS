@@ -1,7 +1,7 @@
 import { requireAuth } from '@/lib/require-auth';
 import { db } from '@/db';
 import { centres } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { getUserAccessibleCentres } from '@/lib/permissions';
 import { resolveActiveCentreId } from '@/lib/centre-filter';
 import BookingForm from '@/features/bookings/components/BookingForm';
@@ -23,7 +23,7 @@ export default async function NewBookingPage(props: {
     // Fetch accessible centres based on user role
     const orgCentres = userRole === 'ORG_OWNER'
         ? await db.query.centres.findMany({
-            where: eq(centres.organisationId, session.user.organisationId),
+            where: and(eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt)),
             orderBy: (c, { asc }) => [asc(c.name)],
         })
         : await getUserAccessibleCentres(session.user.id);

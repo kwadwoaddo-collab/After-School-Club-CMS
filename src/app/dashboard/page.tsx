@@ -7,7 +7,7 @@ import { ClipboardCheck, Monitor, CalendarPlus, UserPlus, Receipt, Share2 } from
 import { db } from '@/db';
 import { organisations, centres, registrations, bookings, children, staffInvites } from '@/db/schema';
 import { resolveActiveCentreId } from '@/lib/centre-filter';
-import { eq, sql, inArray, or } from 'drizzle-orm';
+import { eq, sql, inArray, or, and, isNull } from 'drizzle-orm';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
 import { Suspense } from 'react';
 import { normalizeString, normalizeDate } from '@/lib/search-params';
@@ -49,7 +49,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ [ke
                 brandColor: organisations.brandColor,
                 logoUrl: organisations.logoUrl,
             }).from(organisations).where(eq(organisations.id, session.user.organisationId)).limit(1),
-            db.select().from(centres).where(eq(centres.organisationId, session.user.organisationId)),
+            db.select().from(centres).where(and(eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt))),
         ]);
         accessibleCentreIds = fetchedAccessibleCentreIds;
         org = orgs[0];

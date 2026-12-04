@@ -10,7 +10,7 @@ import DashboardContent from '@/components/dashboard/DashboardContent';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import { db } from '@/db';
 import { organisations, centres } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { getUserAccessibleCentres } from '@/lib/permissions';
 import { CentreFilterProvider } from '@/components/dashboard/CentreFilterContext';
 import { resolveActiveCentreId } from '@/lib/centre-filter';
@@ -52,7 +52,7 @@ export default async function DashboardLayout({
     if (subdomainHeader) {
         // 1. Check if it matches a CENTRE subdomain within the user's active organisation
         const matchedCentre = await db.query.centres.findFirst({
-            where: eq(centres.subdomain, subdomainHeader),
+            where: and(eq(centres.subdomain, subdomainHeader), isNull(centres.archivedAt)),
             columns: { id: true, organisationId: true },
         });
 

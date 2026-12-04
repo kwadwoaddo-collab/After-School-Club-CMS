@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { requireAuth } from '@/lib/require-auth';
 import { db } from '@/db';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { centres, organisations } from '@/db/schema';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
 import { resolveActiveCentreId } from '@/lib/centre-filter';
@@ -39,7 +39,7 @@ export default async function SharePage(props: {
                 columns: { id: true, name: true, slug: true, brandColor: true },
             }),
             db.query.centres.findMany({
-                where: eq(centres.organisationId, organisationId),
+                where: and(eq(centres.organisationId, organisationId), isNull(centres.archivedAt)),
                 columns: { id: true, name: true, slug: true },
                 orderBy: [asc(centres.name)],
             }),

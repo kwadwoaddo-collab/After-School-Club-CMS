@@ -70,7 +70,7 @@ export async function canUserAccessCentre(userId: string, centreId: string): Pro
     if (!user) return false;
     if (user.role === 'ORG_OWNER') {
         return !!(await db.query.centres.findFirst({
-            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId)),
+            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId), isNull(centres.archivedAt)),
         }));
     }
     const membership = await db.query.centreMemberships.findFirst({
@@ -107,7 +107,7 @@ export async function getUserRoleForCentre(userId: string, centreId: string): Pr
     if (!user) return null;
     if (user.role === 'ORG_OWNER') {
         const centre = await db.query.centres.findFirst({
-            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId)),
+            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId), isNull(centres.archivedAt)),
         });
         return centre ? 'ORG_OWNER' : null;
     }

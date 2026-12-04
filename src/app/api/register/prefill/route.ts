@@ -39,14 +39,14 @@ export async function GET(req: NextRequest) {
         // 2. Resolve centre + parent organisation and enforce ACTIVE approval status
         const centre = await db.query.centres.findFirst({
             where: eq(centres.id, centreId),
-            columns: { id: true, organisationId: true },
+            columns: { id: true, organisationId: true, archivedAt: true },
             with: {
                 organisation: {
                     columns: { id: true, approvalStatus: true },
                 },
             },
         });
-        if (!centre || !centre.organisation) {
+        if (!centre || !centre.organisation || centre.archivedAt) {
             return NextResponse.json({ error: 'Centre not found' }, { status: 404, headers: NO_STORE_HEADERS });
         }
 
