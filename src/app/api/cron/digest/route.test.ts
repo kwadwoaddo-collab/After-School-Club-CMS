@@ -16,6 +16,7 @@ const mockGetUserAccessibleCentreIds = vi.fn();
 vi.mock('@/db', () => ({
     db: {
         query: {
+            centres: { findMany: async () => [{ id: 'centre-1' }] },
             organisations: { findMany: (...args: any[]) => mockFindManyOrgs(...args) },
             users: { findMany: (...args: any[]) => mockFindManyUsers(...args) },
             auditEvents: { findFirst: (...args: any[]) => mockFindFirstAuditEvent(...args) },
@@ -121,7 +122,7 @@ describe('Cron Digest Route (§49, B17, Issue C, PR-15)', () => {
         expect(body.totalSkippedAlreadySent).toBe(0);
 
         // Verify Owner called with 'all'
-        expect(mockFetchDrafts).toHaveBeenCalledWith('org-1', 'all');
+        expect(mockFetchDrafts).toHaveBeenCalledWith('org-1', ['centre-1']);
         // Verify Manager called with their assigned centre(s)
         expect(mockFetchDrafts).toHaveBeenCalledWith('org-1', ['centre-1']);
 

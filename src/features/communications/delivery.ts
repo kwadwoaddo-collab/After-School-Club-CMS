@@ -1,3 +1,4 @@
+import { assertCentreActive } from '@/lib/centre-active';
 import { db } from '@/db';
 import { broadcasts, broadcastDeliveries, auditEvents, organisations, parents } from '@/db/schema';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
@@ -438,7 +439,12 @@ export async function processBroadcastDeliveries(options: {
       continue;
     }
 
-    if (inactiveOrgIds?.has(delivery.organisationId)) {
+    let archivedCentre = false;
+    if (broadcast.centreId) {
+      try { await assertCentreActive(broadcast.centreId, delivery.organisationId); }
+      catch { archivedCentre = true; }
+    }
+    if (archivedCentre || inactiveOrgIds?.has(delivery.organisationId)) {
       await db
         .update(broadcastDeliveries)
         .set({

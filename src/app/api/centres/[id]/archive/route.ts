@@ -1,11 +1,13 @@
+import { isCentreArchiveSameOrigin } from '@/lib/centre-archive-origin';
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { logger } from '@/lib/logger';
-import { archiveCentreInTransaction, authoriseCentreArchive } from '@/lib/centre-archive';
+import { archiveCentreInTransaction, authoriseCentreArchive, CentreArchiveForbiddenError } from '@/lib/centre-archive';
 
 const archiveSchema = z.object({
     confirmName: z.string().max(255),
+    // Deprecated compatibility input: deliberately discarded; no personal data is persisted.
     reason: z.string().trim().max(500).optional(),
     // Must be true when the centre has unpaid invoices or upcoming bookings (server returns 409 otherwise).
     acknowledgeOpenItems: z.boolean().optional(),
@@ -13,6 +15,7 @@ const archiveSchema = z.object({
 
 /** POST /api/centres/[id]/archive — ORG_OWNER only. Soft-archive; never deletes data. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    if (!isCentreArchiveSameOrigin(request)) return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
     try {
         const { id } = await params;
         const auth = await authoriseCentreArchive(id);
@@ -40,7 +43,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             organisationId: auth.organisationId,
             userId: auth.userId,
             centre: { id, name: auth.centre.name },
-            reason: parsed.data.reason || null,
+            reason: null,
             acknowledgeOpenItems: parsed.data.acknowledgeOpenItems === true,
         });
 
@@ -64,6 +67,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         revalidatePath('/dashboard', 'layout');
         return NextResponse.json({ ok: true, archivedAt: outcome.archivedAt.toISOString() });
     } catch (error) {
+        if (error instanceof CentreArchiveForbiddenError) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         logger.error('[Centre archive] Error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
     }

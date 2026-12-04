@@ -29,7 +29,7 @@ const invoice = { id: 'inv-1', centreId: 'c1', parentId: 'p1', invoiceNumber: 'I
 const parent = { id: 'p1', firstName: 'Ada', phone: '07700 900123' };
 const active = { phoneNumberId: '1234567890', status: 'active', enabled: true };
 function queue(config: unknown = active) {
-    m.selects.push([invoice], [parent], config ? [config] : [], [{ name: 'Org' }], [{ name: 'Sydenham' }]);
+    m.selects.push([invoice], [{ id: 'c1' }], [parent], config ? [config] : [], [{ name: 'Org' }], [{ name: 'Sydenham' }]);
 }
 const fetchOk = () => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ messages: [{ id: 'wamid.X' }] }) });
 
@@ -112,7 +112,7 @@ describe('sendInvoiceTemplate', () => {
     it('soft-deleted parents are excluded in the query and reported as not found', async () => {
         const src = (await import('node:fs')).readFileSync(new URL('../service.ts', import.meta.url), 'utf8');
         expect(src).toMatch(/isNull\(parents\.deletedAt\)/);
-        m.selects.push([invoice], []);
+        m.selects.push([invoice], [{ id: 'c1' }], []);
         expect(await sendInvoiceTemplate(input)).toEqual({ success: false, error: 'Parent not found' });
     });
     it('rate limit stops the send before anything is logged', async () => {

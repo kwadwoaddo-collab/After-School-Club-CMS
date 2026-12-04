@@ -1,4 +1,5 @@
 'use server';
+import { assertCentreActive } from '@/lib/centre-active';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 
@@ -102,6 +103,7 @@ export async function updateBookingStatus(
         throw new Error('Unauthorized access to this booking');
     }
 
+    await assertCentreActive(booking.centre.id, session.user.organisationId);
     if (userRole !== 'ORG_OWNER') {
         if (!(await canUserAccessCentre(session.user.id as string, booking.centre.id))) {
             throw new Error('Unauthorized access to this booking');
@@ -183,6 +185,7 @@ export async function rescheduleBooking(bookingId: string, newStartAt: string) {
         throw new Error('Unauthorized access to this booking');
     }
 
+    await assertCentreActive(booking.centre.id, session.user.organisationId);
     if (userRole !== 'ORG_OWNER') {
         if (!(await canUserAccessCentre(session.user.id as string, booking.centre.id))) {
             throw new Error('Unauthorized access to this booking');
@@ -255,6 +258,7 @@ export async function saveAssessmentFeedback(attendeeId: string, data: { notes?:
         throw new Error('Unauthorized access');
     }
 
+    await assertCentreActive(attendee.booking.centre.id, session.user.organisationId);
     if (userRole !== 'ORG_OWNER') {
         if (!(await canUserAccessCentre(session.user.id as string, attendee.booking.centre.id))) {
             throw new Error('Unauthorized access');
@@ -305,6 +309,7 @@ export async function sendAssessmentFeedback(attendeeId: string) {
         throw new Error('Unauthorized access');
     }
 
+    await assertCentreActive(attendee.booking.centre.id, session.user.organisationId);
     if (userRole !== 'ORG_OWNER') {
         if (!(await canUserAccessCentre(session.user.id as string, attendee.booking.centre.id))) {
             throw new Error('Unauthorized access');

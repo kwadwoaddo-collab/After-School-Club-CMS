@@ -1,7 +1,7 @@
 import { logger } from '@/lib/logger';
 import { db } from '@/db';
 import { centres, centreAvailabilityRules, bookings, slotHolds } from '@/db/schema';
-import { eq, and, gte, lt, InferSelectModel } from 'drizzle-orm';
+import { eq, and, gte, lt, InferSelectModel, isNull } from 'drizzle-orm';
 import { addMinutes, startOfDay, endOfDay } from 'date-fns';
 import { googleCalendarService } from './google-calendar';
 
@@ -58,7 +58,7 @@ export class AvailabilityService {
         if (centreId && db.query?.centres?.findFirst) {
             try {
                 const centre = await db.query.centres.findFirst({
-                    where: eq(centres.id, centreId),
+                    where: and(eq(centres.id, centreId), isNull(centres.archivedAt)),
                     columns: { id: true, organisationId: true },
                     with: {
                         organisation: {
@@ -66,7 +66,7 @@ export class AvailabilityService {
                         },
                     },
                 });
-                if (centre === null || (centre?.organisation && centre.organisation.approvalStatus !== 'ACTIVE')) {
+                if (!centre || (centre?.organisation && centre.organisation.approvalStatus !== 'ACTIVE')) {
                     return [];
                 }
             } catch (error) {

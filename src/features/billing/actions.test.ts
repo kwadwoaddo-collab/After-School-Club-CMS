@@ -513,3 +513,6 @@ describe('billing/actions — per-family service type', () => {
         expect(JSON.parse(audit.eventData).serviceType).toEqual({ from: 'childcare', to: 'tuition' });
     });
 });
+
+// Active fixtures; archived-centre guards are exercised against real PostgreSQL.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

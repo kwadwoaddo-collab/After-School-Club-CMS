@@ -30,7 +30,8 @@ export async function claimOutboxBatch(
       SELECT o.booking_id, MIN(o.transition_version) AS min_version
       FROM booking_email_outbox o
       JOIN bookings b ON b.id = o.booking_id
-      WHERE o.status IN ('PENDING','RETRY_SCHEDULED')
+      WHERE EXISTS (SELECT 1 FROM centres c WHERE c.id = b.centre_id AND c.archived_at IS NULL)
+        AND o.status IN ('PENDING','RETRY_SCHEDULED')
         AND o.transition_version >= b.communication_version
       GROUP BY o.booking_id
     ),

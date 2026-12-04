@@ -4,6 +4,7 @@ const authorise = vi.fn();
 const archiveTx = vi.fn();
 
 vi.mock('@/lib/centre-archive', () => ({
+    CentreArchiveForbiddenError: class extends Error {},
     authoriseCentreArchive: (...a: unknown[]) => authorise(...a),
     archiveCentreInTransaction: (...a: unknown[]) => archiveTx(...a),
 }));
@@ -14,7 +15,7 @@ import { POST } from './route';
 
 const ctx = { params: Promise.resolve({ id: 'c1' }) };
 const req = (body: unknown) =>
-    new Request('http://x/api/centres/c1/archive', { method: 'POST', body: JSON.stringify(body) }) as never;
+    new Request('http://x/api/centres/c1/archive', { method: 'POST', headers: { origin: 'http://x' }, body: JSON.stringify(body) }) as never;
 const okAuth = (archivedAt: Date | null = null) => ({
     ok: true, userId: 'u1', organisationId: 'o1', centreId: 'c1', centre: { name: 'Lewisham', archivedAt },
 });
@@ -72,13 +73,13 @@ describe('POST /api/centres/[id]/archive', () => {
         expect(archiveTx).toHaveBeenCalledWith(expect.objectContaining({ acknowledgeOpenItems: false }));
     });
 
-    it('forwards the acknowledgement flag and reason, scoped to the session org', async () => {
+    it('discards free text reason and forwards acknowledgement scoped to the session org', async () => {
         authorise.mockResolvedValue(okAuth());
-        const res = await POST(req({ confirmName: 'Lewisham', reason: 'Closed', acknowledgeOpenItems: true }), ctx);
+        const res = await POST(req({ confirmName: 'Lewisham', reason: 'Private text discarded', acknowledgeOpenItems: true }), ctx);
         expect(res.status).toBe(200);
         expect((await res.json()).ok).toBe(true);
         expect(archiveTx).toHaveBeenCalledWith(
-            expect.objectContaining({ organisationId: 'o1', userId: 'u1', reason: 'Closed', acknowledgeOpenItems: true })
+            expect.objectContaining({ organisationId: 'o1', userId: 'u1', reason: null, acknowledgeOpenItems: true })
         );
     });
 

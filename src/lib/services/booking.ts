@@ -1,9 +1,10 @@
+import { assertCentreActive } from '@/lib/centre-active';
 import { logger } from '@/lib/logger';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { db } from '@/db';
 import { bookings, bookingAttendees, parents, children, childSubjects, centres, studentNotes } from '@/db/schema';
 import { BookingInput } from '@/lib/validations/booking';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { resolveOrCreateParent, resolveOrCreateChild } from './crm';
 import { nanoid } from 'nanoid';
 import { googleCalendarService, buildBookingEventDetails } from './google-calendar';
@@ -43,7 +44,7 @@ export class BookingService {
     }
 
     const centre = await db.query.centres.findFirst({
-      where: eq(centres.id, input.appointment.centreId),
+      where: and(eq(centres.id, input.appointment.centreId), isNull(centres.archivedAt)),
       columns: { organisationId: true, name: true, address: true },
     });
 
@@ -53,6 +54,7 @@ export class BookingService {
 
     // Wrap the entire database creation flow in a transaction to guarantee data integrity
     const txResult = await db.transaction(async (tx) => {
+      await assertCentreActive(input.appointment.centreId!, centre.organisationId, tx);
       // 2. Find or create parent within this organisation
       const parent = await resolveOrCreateParent(
         tx,

@@ -1,4 +1,5 @@
 'use server';
+import { assertCentreActive } from '@/lib/centre-active';
 
 import { db } from '@/db';
 import { parents, broadcasts, broadcastDeliveries, bookings, clubSessions, auditEvents } from '@/db/schema';
@@ -27,6 +28,10 @@ export async function sendBroadcast(data: {
     return { success: false, count: 0, sent: 0, failed: 0, error: 'Unauthorized' };
   }
   const organisationId = session.user.organisationId;
+  if (data.centreId && data.centreId !== 'all') {
+    try { await assertCentreActive(data.centreId, organisationId); }
+    catch { return { success: false, count: 0, sent: 0, failed: 0, error: 'Centre not found or archived' }; }
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- session.user.role isn't in the base NextAuth type; same cast pattern used throughout src/features/finance/actions.ts
   const userRole = (session.user as any).role;

@@ -4,6 +4,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 const m = vi.hoisted(() => ({
     session: vi.fn(),
     findFirst: vi.fn(),
+    membership: vi.fn(),
     txSelectRows: vi.fn(),
     txUpdateWhere: vi.fn(),
     txInsertValues: vi.fn(),
@@ -14,13 +15,13 @@ vi.mock('@/lib/session', () => ({ getApiSession: m.session }));
 vi.mock('@/db', () => {
     const selectCount = () => ({ from: () => ({ where: () => Promise.resolve([{ n: m.counts.shift() ?? 0 }]) }) });
     const tx = {
-        select: () => ({ from: () => ({ where: () => ({ for: () => m.txSelectRows() }) }) }),
+        select: (fields: Record<string, unknown>) => ({ from: () => ({ where: () => fields.n ? Promise.resolve([{ n: m.counts.shift() ?? 0 }]) : fields.role ? { for: () => Promise.resolve([{ role: 'ORG_OWNER' }]) } : { orderBy: () => ({ for: () => m.txSelectRows() }) } }) }),
         update: () => ({ set: () => ({ where: m.txUpdateWhere }) }),
         insert: () => ({ values: m.txInsertValues }),
     };
     return {
         db: {
-            query: { centres: { findFirst: m.findFirst } },
+            query: { centres: { findFirst: m.findFirst }, orgMemberships: { findFirst: m.membership } },
             select: selectCount,
             transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
         },
@@ -35,6 +36,7 @@ const sess = (role: string, orgId: string | null = 'org-1') => ({ user: { id: 'u
 describe('authoriseCentreArchive', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        m.membership.mockResolvedValue({ role: 'ORG_OWNER' });
         m.findFirst.mockResolvedValue({ id: CID, name: 'Lewisham', archivedAt: null });
     });
 
@@ -109,6 +111,7 @@ describe('archiveCentreInTransaction', () => {
         );
         const data = JSON.parse(m.txInsertValues.mock.calls[0][0].eventData);
         expect(data).toMatchObject({ centreId: CID, acknowledgedOpenItems: true });
+        expect(data).not.toHaveProperty('reason');
         expect(JSON.stringify(data)).not.toMatch(/email|phone/i); // counts only, no personal data
     });
 
