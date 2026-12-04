@@ -87,12 +87,29 @@ describe('ArchiveCentreDialog', () => {
     });
 
     it('warns (without blocking) about unpaid invoices and upcoming bookings', async () => {
-        mockFetch({ impact: { ...IMPACT, counts: { ...IMPACT.counts, unpaidInvoices: 2, upcomingBookings: 1 } } });
+        mockFetch({ impact: { ...IMPACT, counts: { ...IMPACT.counts, unpaidInvoices: 2, futureBookings: 1 } } });
         renderDialog();
         const alert = await screen.findByText(/Outstanding items/);
         expect(alert.parentElement?.textContent).toMatch(/2 unpaid invoices and 1 upcoming booking\b/);
         fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: 'Dagenham' } });
         expect((screen.getByRole('button', { name: 'Remove centre' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('accepts upcomingBookings as an alias and works without centreName/isLastActiveCentre in the payload', async () => {
+        mockFetch({ impact: { counts: { ...IMPACT.counts, upcomingBookings: 3 } } });
+        renderDialog();
+        const alert = await screen.findByText(/Outstanding items/);
+        expect(alert.parentElement?.textContent).toMatch(/3 upcoming bookings/);
+    });
+
+    it('surfaces a 409 last-centre refusal from the server', async () => {
+        mockFetch({ post: { ok: false, status: 409, body: { error: 'Cannot archive the last active centre' } } });
+        const props = renderDialog();
+        await screen.findByText('Children');
+        fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: 'Dagenham' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Remove centre' }));
+        await screen.findByText('Cannot archive the last active centre');
+        expect(props.onArchived).not.toHaveBeenCalled();
     });
 
     it('blocks removal of the last active centre', async () => {

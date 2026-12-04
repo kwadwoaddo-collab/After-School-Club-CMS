@@ -6,12 +6,15 @@ import { useDialogFocusTrap } from '@/components/ui/useDialogFocusTrap';
 import { Button } from '@/components/ui/Button';
 
 export interface ArchiveImpact {
-    centreName: string;
-    isLastActiveCentre: boolean;
+    centreName?: string;
+    /** Optional: the server always enforces the last-centre guard with a 409 regardless. */
+    isLastActiveCentre?: boolean;
     counts: {
         children: number;
         bookings: number;
-        upcomingBookings: number;
+        /** Backend may name this futureBookings or upcomingBookings; both are accepted. */
+        futureBookings?: number;
+        upcomingBookings?: number;
         registrations: number;
         invoices: number;
         unpaidInvoices: number;
@@ -27,7 +30,7 @@ interface ArchiveCentreDialogProps {
     onArchived: () => void;
 }
 
-const COUNT_LABELS: { key: keyof ArchiveImpact['counts']; label: string }[] = [
+const COUNT_LABELS: { key: 'children' | 'registrations' | 'bookings' | 'invoices' | 'staffMemberships'; label: string }[] = [
     { key: 'children', label: 'Children' },
     { key: 'registrations', label: 'Registrations' },
     { key: 'bookings', label: 'Bookings' },
@@ -84,7 +87,8 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
     if (!isOpen) return null;
 
     const blockedLast = impact?.isLastActiveCentre === true;
-    const hasOutstanding = !!impact && (impact.counts.unpaidInvoices > 0 || impact.counts.upcomingBookings > 0);
+    const upcoming = impact ? (impact.counts.futureBookings ?? impact.counts.upcomingBookings ?? 0) : 0;
+    const hasOutstanding = !!impact && (impact.counts.unpaidInvoices > 0 || upcoming > 0);
     const canSubmit = !!impact && !blockedLast && !submitting && isConfirmationMatch(typed, centreName);
 
     const submit = async () => {
@@ -99,7 +103,7 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
             });
             if (!res.ok) {
                 const body = (await res.json().catch(() => ({}))) as { error?: string };
-                setSubmitError(body.error || 'Could not remove this centre. Nothing was changed.');
+                setSubmitError(res.status === 409 ? (body.error || 'This is your only active centre, so it cannot be removed.') : (body.error || 'Could not remove this centre. Nothing was changed.'));
                 return;
             }
             onArchived();
@@ -173,8 +177,8 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
                                     <p>
                                         <strong>Outstanding items:</strong>{' '}
                                         {impact.counts.unpaidInvoices > 0 && `${impact.counts.unpaidInvoices} unpaid invoice${impact.counts.unpaidInvoices === 1 ? '' : 's'}`}
-                                        {impact.counts.unpaidInvoices > 0 && impact.counts.upcomingBookings > 0 && ' and '}
-                                        {impact.counts.upcomingBookings > 0 && `${impact.counts.upcomingBookings} upcoming booking${impact.counts.upcomingBookings === 1 ? '' : 's'}`}
+                                        {impact.counts.unpaidInvoices > 0 && upcoming > 0 && ' and '}
+                                        {upcoming > 0 && `${upcoming} upcoming booking${upcoming === 1 ? '' : 's'}`}
                                         . Archiving does not cancel or change them, but parents and staff will no longer be able to reach this centre.
                                     </p>
                                 </div>
