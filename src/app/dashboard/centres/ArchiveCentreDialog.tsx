@@ -48,12 +48,10 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
     const titleId = useId();
     const descId = useId();
     const inputId = useId();
-    const reasonId = useId();
     const ackId = useId();
     const [impact, setImpact] = useState<ArchiveImpact | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [typed, setTyped] = useState('');
-    const [reason, setReason] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
     /** Set when the server answers 409 OPEN_ITEMS_ACK_REQUIRED, or up-front from the impact counts. */
@@ -71,7 +69,6 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
         setImpact(null);
         setLoadError(null);
         setTyped('');
-        setReason('');
         setSubmitError(null);
         setServerRequiresAck(false);
         setAcknowledged(false);
@@ -106,7 +103,7 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
             const res = await fetch(`/api/centres/${centreId}/archive`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ confirmName: typed.trim(), reason: reason.trim() || undefined, ...(acknowledged ? { acknowledgeOpenItems: true } : {}) }),
+                body: JSON.stringify({ confirmName: typed.trim(), ...(acknowledged ? { acknowledgeOpenItems: true } : {}) }),
             });
             if (!res.ok) {
                 const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
@@ -203,18 +200,6 @@ export function ArchiveCentreDialog({ centreId, centreName, isOpen, onClose, onA
                 </div>
 
                 <div className="mt-5 space-y-4">
-                    <div>
-                        <label htmlFor={reasonId} className="block text-label text-text-muted mb-1.5">Reason (optional)</label>
-                        <input
-                            id={reasonId}
-                            type="text"
-                            maxLength={500}
-                            value={reason}
-                            onChange={(e) => setReason(e.target.value)}
-                            disabled={submitting}
-                            className="w-full h-11 px-3 rounded-sm text-sm text-text border border-border bg-surface focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-accent"
-                        />
-                    </div>
                     <div>
                         <label htmlFor={inputId} className="block text-label text-text-muted mb-1.5">
                             Type <strong className="text-text">{centreName}</strong> to confirm

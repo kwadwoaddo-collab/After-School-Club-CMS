@@ -5,6 +5,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 import { ArchiveCentreDialog, isConfirmationMatch, type ArchiveImpact } from '../ArchiveCentreDialog';
 import { ArchivedCentresList } from '../ArchivedCentresList';
 import { CentreDangerZone } from '../CentreDangerZone';
+import { InvoiceTable } from '@/features/finance/components/FinanceDashboardClient';
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -15,6 +16,11 @@ vi.mock('next/navigation', () => ({
 const toastMock = vi.fn();
 vi.mock('@/components/ui/ToastProvider', () => ({
     useToast: () => ({ toasts: [], toast: toastMock }),
+}));
+
+vi.mock('@/features/finance/actions', () => ({
+    deleteInvoice: vi.fn(),
+    voidInvoice: vi.fn(),
 }));
 
 const IMPACT: ArchiveImpact = {
@@ -186,18 +192,26 @@ describe('ArchiveCentreDialog', () => {
         expect((screen.getByRole('button', { name: 'Remove centre' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it('POSTs the trimmed confirmation name and reason, then calls onArchived', async () => {
+    it('does not render the deprecated reason input (F6)', async () => {
+        mockFetch({});
+        renderDialog();
+        await screen.findByText('Children');
+        expect(screen.queryByLabelText(/Reason/i)).toBeNull();
+    });
+
+    it('POSTs the trimmed confirmation name without any reason field, then calls onArchived', async () => {
         const fetchMock = mockFetch({});
         const props = renderDialog();
         await screen.findByText('Children');
-        fireEvent.change(screen.getByLabelText(/Reason/i), { target: { value: ' Closed ' } });
         fireEvent.change(screen.getByLabelText(/to confirm/i), { target: { value: ' Dagenham ' } });
         fireEvent.click(screen.getByRole('button', { name: 'Remove centre' }));
         await waitFor(() => expect(props.onArchived).toHaveBeenCalledTimes(1));
         const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/archive'))!;
         expect(call[0]).toBe('/api/centres/c1/archive');
         expect((call[1] as RequestInit).method).toBe('POST');
-        expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ confirmName: 'Dagenham', reason: 'Closed' });
+        const payload = JSON.parse((call[1] as RequestInit).body as string);
+        expect(payload).toEqual({ confirmName: 'Dagenham' });
+        expect(payload).not.toHaveProperty('reason');
     });
 
     it('shows a server error in an alert and does not call onArchived', async () => {
@@ -273,20 +287,93 @@ describe('ArchivedCentresList', () => {
         expect(screen.getByText(/Archived 1 Dec 2026/)).toBeTruthy();
     });
 
-    it('restores via POST, toasts and refreshes', async () => {
+    it('opens a confirmation dialog disclosing what restore re-enables before calling POST /restore', () => {
+        const fetchMock = mockFetch({});
+        render(<ArchivedCentresList centres={rows} />);
+        const trigger = screen.getByRole('button', { name: 'Restore Lewisham' });
+        trigger.focus();
+        fireEvent.click(trigger);
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        const dialog = screen.getByRole('dialog');
+        expect(dialog.getAttribute('aria-modal')).toBe('true');
+        expect(dialog.getAttribute('aria-labelledby')).toBeTruthy();
+        expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+        expect(dialog.contains(document.activeElement)).toBe(true);
+
+        expect(dialog.textContent).toMatch(/staff and manager memberships/i);
+        expect(dialog.textContent).toMatch(/public booking and registration portals/i);
+        expect(dialog.textContent).toMatch(/scheduled billing, reminder and digest automation/i);
+        expect(dialog.textContent).toMatch(/pending queued communications/i);
+    });
+
+    it('Cancel and Escape close the restore dialog without calling POST and restore focus', () => {
+        const fetchMock = mockFetch({});
+        render(<ArchivedCentresList centres={rows} />);
+        const trigger = screen.getByRole('button', { name: 'Restore Lewisham' });
+        trigger.focus();
+        fireEvent.click(trigger);
+        expect(screen.getByRole('dialog')).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        fireEvent.click(trigger);
+        expect(screen.getByRole('dialog')).toBeTruthy();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('restores via POST after confirmation, closes dialog, toasts and refreshes', async () => {
         const fetchMock = mockFetch({});
         render(<ArchivedCentresList centres={rows} />);
         fireEvent.click(screen.getByRole('button', { name: 'Restore Lewisham' }));
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
         await waitFor(() => expect(refreshMock).toHaveBeenCalled());
         expect(fetchMock).toHaveBeenCalledWith('/api/centres/a1/restore', { method: 'POST' });
         expect(toastMock).toHaveBeenCalledWith('Centre restored', expect.any(String), 'success');
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    it('reports a failed restore as an error toast without refreshing', async () => {
+    it('reports a failed restore as an alert and error toast without refreshing', async () => {
         mockFetch({ post: { ok: false, status: 403, body: { error: 'Forbidden' } } });
         render(<ArchivedCentresList centres={rows} />);
         fireEvent.click(screen.getByRole('button', { name: 'Restore Lewisham' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
         await waitFor(() => expect(toastMock).toHaveBeenCalledWith('Restore failed', 'Forbidden', 'error'));
+        const alert = await screen.findByText('Forbidden');
+        expect(alert.getAttribute('role')).toBe('alert');
         expect(refreshMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('InvoiceTable archived centre marker (F8)', () => {
+    it('keeps historical invoices visible and marks archived centres', () => {
+        render(
+            <InvoiceTable
+                isOwner
+                invoices={[
+                    {
+                        id: 'inv-1',
+                        invoiceNumber: 'INV-001',
+                        amount: '50.00',
+                        status: 'paid',
+                        dueDate: '2026-11-01',
+                        createdAt: '2026-10-01',
+                        parent: { id: 'p1', firstName: 'Alex', lastName: 'Smith' },
+                        child: null,
+                        centre: { id: 'c1', name: 'Lewisham', archivedAt: '2026-12-01T10:00:00.000Z' },
+                    } as never,
+                ]}
+            />
+        );
+        expect(screen.getByText('INV-001')).toBeTruthy();
+        expect(screen.getByText('Lewisham (Archived)')).toBeTruthy();
     });
 });

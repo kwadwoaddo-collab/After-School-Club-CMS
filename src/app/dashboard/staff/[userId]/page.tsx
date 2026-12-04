@@ -4,7 +4,7 @@ import { getUserAccessibleCentres } from '@/lib/permissions';
 import { notFound, redirect } from 'next/navigation';
 import { db } from '@/db';
 import { users, centres, orgMemberships } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { ChevronLeft, Mail, MapPin, Calendar } from 'lucide-react';
 import Link from 'next/link';
 import StaffProfileForm from '@/features/staff/components/StaffProfileForm';
@@ -51,7 +51,7 @@ export default async function EditStaffPage({ params }: PageProps) {
             : Promise.resolve(null),
         isOwner
             ? db.query.centres.findMany({
-                where: eq(centres.organisationId, orgId),
+                where: and(eq(centres.organisationId, orgId), isNull(centres.archivedAt)),
                 orderBy: (centres, { asc }) => [asc(centres.name)],
             })
             : getUserAccessibleCentres(session.user.id),

@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Archive, Loader2, RotateCcw } from 'lucide-react';
+import { Archive, Loader2, RotateCcw, X } from 'lucide-react';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useDialogFocusTrap } from '@/components/ui/useDialogFocusTrap';
+import { Button } from '@/components/ui/Button';
 
 export interface ArchivedCentreRow {
     id: string;
@@ -14,23 +16,49 @@ export interface ArchivedCentreRow {
 export function ArchivedCentresList({ centres }: { centres: ArchivedCentreRow[] }) {
     const router = useRouter();
     const { toast } = useToast();
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const titleId = useId();
+    const descId = useId();
+    const [pendingRestore, setPendingRestore] = useState<ArchivedCentreRow | null>(null);
     const [restoringId, setRestoringId] = useState<string | null>(null);
+    const [restoreError, setRestoreError] = useState<string | null>(null);
+
+    const closeConfirm = () => {
+        if (restoringId !== null) return;
+        setPendingRestore(null);
+        setRestoreError(null);
+    };
+
+    useDialogFocusTrap(pendingRestore !== null, dialogRef, closeConfirm);
 
     if (centres.length === 0) return null;
 
-    const restore = async (c: ArchivedCentreRow) => {
-        setRestoringId(c.id);
+    const openConfirm = (c: ArchivedCentreRow) => {
+        setRestoreError(null);
+        setPendingRestore(c);
+    };
+
+    const confirmRestore = async () => {
+        if (!pendingRestore || restoringId !== null) return;
+        const target = pendingRestore;
+        setRestoringId(target.id);
+        setRestoreError(null);
         try {
-            const res = await fetch(`/api/centres/${c.id}/restore`, { method: 'POST' });
+            const res = await fetch(`/api/centres/${target.id}/restore`, { method: 'POST' });
             if (!res.ok) {
                 const body = (await res.json().catch(() => ({}))) as { error?: string };
-                toast('Restore failed', body.error || 'Could not restore this centre.', 'error');
+                const message = body.error || 'Could not restore this centre.';
+                setRestoreError(message);
+                toast('Restore failed', message, 'error');
                 return;
             }
-            toast('Centre restored', `${c.name} is active again.`, 'success');
+            setPendingRestore(null);
+            toast('Centre restored', `${target.name} is active again.`, 'success');
             router.refresh();
         } catch {
-            toast('Restore failed', 'Network error. Nothing was changed.', 'error');
+            const message = 'Network error. Nothing was changed.';
+            setRestoreError(message);
+            toast('Restore failed', message, 'error');
         } finally {
             setRestoringId(null);
         }
@@ -58,7 +86,7 @@ export function ArchivedCentresList({ centres }: { centres: ArchivedCentreRow[] 
                         </div>
                         <button
                             type="button"
-                            onClick={() => restore(c)}
+                            onClick={() => openConfirm(c)}
                             disabled={restoringId !== null}
                             aria-label={`Restore ${c.name}`}
                             className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-border text-sm font-medium text-text hover:bg-page focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
@@ -71,6 +99,81 @@ export function ArchivedCentresList({ centres }: { centres: ArchivedCentreRow[] 
                     </li>
                 ))}
             </ul>
+
+            {pendingRestore && (
+                <div
+                    ref={dialogRef}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby={titleId}
+                    aria-describedby={descId}
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
+                >
+                    <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-surface p-6 text-text shadow-[var(--shadow-popover)]">
+                        <button
+                            type="button"
+                            onClick={closeConfirm}
+                            disabled={restoringId !== null}
+                            aria-label="Close dialog"
+                            className="absolute top-4 right-4 w-11 h-11 rounded-full flex items-center justify-center text-text-muted hover:text-text hover:bg-page focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
+                        >
+                            <X className="w-4 h-4" aria-hidden="true" />
+                        </button>
+
+                        <div className="flex items-start gap-3 pr-10">
+                            <div className="w-10 h-10 rounded-full bg-accent-soft text-accent flex items-center justify-center flex-shrink-0">
+                                <RotateCcw className="w-5 h-5" aria-hidden="true" />
+                            </div>
+                            <div>
+                                <h3 id={titleId} className="text-card-heading text-text">
+                                    Restore {pendingRestore.name}?
+                                </h3>
+                                <div id={descId} className="text-small-body text-text-secondary mt-2 space-y-2">
+                                    <p>
+                                        Restoring <strong>{pendingRestore.name}</strong> makes the centre active again and immediately re-enables:
+                                    </p>
+                                    <ul className="list-disc pl-5 space-y-1">
+                                        <li>Staff and manager memberships assigned to this centre</li>
+                                        <li>Public booking and registration portals</li>
+                                        <li>Scheduled billing, reminder and digest automation</li>
+                                        <li>Any pending queued communications for this centre</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        {restoreError && (
+                            <p role="alert" className="mt-4 text-small-body font-medium text-danger">
+                                {restoreError}
+                            </p>
+                        )}
+
+                        <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="lg"
+                                onClick={closeConfirm}
+                                disabled={restoringId !== null}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="default"
+                                size="lg"
+                                onClick={confirmRestore}
+                                disabled={restoringId !== null}
+                            >
+                                {restoringId === pendingRestore.id
+                                    ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                                    : <RotateCcw className="w-4 h-4" aria-hidden="true" />}
+                                {restoringId === pendingRestore.id ? 'Restoring…' : 'Confirm restore'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </section>
     );
 }
