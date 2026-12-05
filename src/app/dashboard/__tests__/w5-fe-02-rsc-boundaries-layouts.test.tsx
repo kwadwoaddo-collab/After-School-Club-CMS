@@ -342,6 +342,36 @@ describe('Wave 5 Branch 4 (w5-fe-02): RSC waterfalls, boundaries, layouts & mult
         expect(formEl.getAttribute('data-role')).toBe('TUTOR');
         expect(formEl.getAttribute('data-assignments')).toBe('c-a1');
         expect(formEl.getAttribute('data-owner-count')).toBe('2');
+
+        cleanup();
+
+        // 3. Archived membership in org-a stays in orgScopedMemberships (badge count) while
+        //    StaffProfileForm only receives active currentAssignments matching allCentres
+        mocks.requireAuth.mockResolvedValueOnce({
+            session: { user: { id: 'owner-1', organisationId: 'org-a', role: 'ORG_OWNER' } },
+        });
+        mocks.usersFindFirst.mockResolvedValueOnce({
+            id: 'tutor-with-archived',
+            firstName: 'Tunde',
+            lastName: 'Bello',
+            email: 'tunde@example.com',
+            organisationId: 'org-a',
+            role: 'TUTOR',
+            createdAt: new Date('2026-10-01T00:00:00Z'),
+            memberships: [
+                { centreId: 'c-a1', centre: { id: 'c-a1', organisationId: 'org-a', archivedAt: null } },
+                { centreId: 'c-a2-archived', centre: { id: 'c-a2-archived', organisationId: 'org-a', archivedAt: new Date('2026-11-01T00:00:00Z') } },
+            ],
+        });
+        mocks.orgMembershipsFindFirst.mockResolvedValueOnce({ role: 'TUTOR' });
+        mocks.centresFindMany.mockResolvedValueOnce([{ id: 'c-a1', name: 'Centre A1' }]);
+        mocks.orgMembershipsFindMany.mockResolvedValueOnce([{ id: 'owner-1' }]);
+
+        const archivedUi = await EditStaffPage({ params: Promise.resolve({ userId: 'tutor-with-archived' }) });
+        render(archivedUi);
+        const archivedFormEl = screen.getByTestId('staff-profile-form');
+        expect(archivedFormEl.getAttribute('data-assignments')).toBe('c-a1');
+        expect(screen.getByText('2')).toBeTruthy();
     });
 
     it('enforces zero indigo-*/blue-* palette leaks, sticky top-14, deletedAt guard, and Promise.all across Branch 4 RSC files', () => {

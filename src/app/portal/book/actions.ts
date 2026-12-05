@@ -115,7 +115,8 @@ export async function createPortalBooking({
         const centre = await db.query.centres.findFirst({
             where: and(
                 eq(centres.id, centreId),
-                eq(centres.organisationId, parent.organisationId)
+                eq(centres.organisationId, parent.organisationId),
+                isNull(centres.archivedAt)
             ),
         });
         if (!centre) return { success: false, error: 'Centre not found' };
@@ -304,7 +305,7 @@ export async function reschedulePortalBooking({
 
         // Verify centre
         const centre = await db.query.centres.findFirst({
-            where: and(eq(centres.id, centreId), eq(centres.organisationId, parent.organisationId)),
+            where: and(eq(centres.id, centreId), eq(centres.organisationId, parent.organisationId), isNull(centres.archivedAt)),
         });
         if (!centre) return { success: false, error: 'Centre not found' };
 

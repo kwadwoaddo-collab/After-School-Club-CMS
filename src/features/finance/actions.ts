@@ -1,4 +1,5 @@
 'use server';
+import { assertCentreActive } from '@/lib/centre-active';
 import { logger } from '@/lib/logger';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -247,7 +248,7 @@ export async function createInvoice(data: {
 
     // Verify the centre belongs to this organisation
     const centreRecord = await db.query.centres.findFirst({
-        where: and(eq(centres.id, data.centreId), eq(centres.organisationId, orgId)),
+        where: and(eq(centres.id, data.centreId), eq(centres.organisationId, orgId), isNull(centres.archivedAt)),
         columns: { id: true }
     });
     if (!centreRecord) throw new Error('Centre not found');
@@ -297,6 +298,7 @@ export async function createInvoice(data: {
 
     // Execute database operations atomically in a transaction
     const newInvoice = await db.transaction(async (tx) => {
+        await assertCentreActive(data.centreId, orgId, tx);
         if (billingConfigId) await lockBillingConfiguration(tx, billingConfigId);
         // If billingPeriodStart is provided, serialize concurrency via advisory lock
         if (data.billingPeriodStart) {
@@ -390,12 +392,13 @@ export async function createLegacyFamilyAndInvoice(data: {
         throw new Error('Unauthorized: Only Managers and Owners can create invoices');
     }
     const centreRecord = await db.query.centres.findFirst({
-        where: and(eq(centres.id, data.invoice.centreId), eq(centres.organisationId, orgId)),
+        where: and(eq(centres.id, data.invoice.centreId), eq(centres.organisationId, orgId), isNull(centres.archivedAt)),
         columns: { id: true }
     });
     if (!centreRecord) throw new Error('Centre not found');
 
     return await db.transaction(async (tx) => {
+        await assertCentreActive(data.invoice.centreId, orgId, tx);
         // 1. Create Parent
         const [newParent] = await tx.insert(parents).values({
             organisationId: session.user.organisationId!,
@@ -482,7 +485,7 @@ export async function createAdHocInvoice(data: {
         throw new Error('Unauthorized: Only Managers and Owners can create invoices');
     }
     const centreRecord = await db.query.centres.findFirst({
-        where: and(eq(centres.id, data.centreId), eq(centres.organisationId, orgId)),
+        where: and(eq(centres.id, data.centreId), eq(centres.organisationId, orgId), isNull(centres.archivedAt)),
         columns: { id: true }
     });
     if (!centreRecord) throw new Error('Centre not found');
@@ -517,6 +520,7 @@ export async function createAdHocInvoice(data: {
     const adHocServiceType = normaliseServiceType(adHocFamilyConfig?.serviceType);
 
     return await db.transaction(async (tx) => {
+        await assertCentreActive(data.centreId, orgId, tx);
         await lockEnrolmentForBilling(tx, [eligibleAdHocChildId!]);
         assertEligibleBillingCoverage([eligibleAdHocChildId!], await getFinanceEligibleChildIds(orgId, [eligibleAdHocChildId!], tx, { parentId: data.parentId!, centreId: data.centreId }, servicePeriod));
         const parentId = data.parentId!;
@@ -754,6 +758,8 @@ export async function recordPayment(data: RecordPaymentParams): Promise<RecordPa
             if (!lockedInvoice) {
                 return { success: false, error: 'Invoice not found', code: 'INVOICE_NOT_FOUND' } as const;
             }
+
+            await assertCentreActive(lockedInvoice.centreId, orgId, tx);
 
             // In-transaction live authorization re-check
             const [txOrgMember] = await tx
@@ -1032,6 +1038,7 @@ async function updateInvoiceMetadataField(
             .returning();
 
         if (!updatedInvoice) throw new Error('Invoice not found');
+        await assertCentreActive(updatedInvoice.centreId, orgId, tx);
 
         await tx.insert(auditEvents).values({
             organisationId: orgId,
@@ -1080,6 +1087,7 @@ export async function deleteInvoice(invoiceId: string) {
         });
 
         if (!invoice) throw new Error('Invoice not found');
+        await assertCentreActive(invoice.centreId, session.user.organisationId!, tx);
         if (invoice.organisationId !== session.user.organisationId) throw new Error('Unauthorized');
 
         if (invoice.status !== 'draft') {
@@ -1136,6 +1144,7 @@ export async function voidInvoice(invoiceId: string) {
         });
 
         if (!inv) throw new Error('Invoice not found');
+        await assertCentreActive(inv.centreId, orgId, tx);
         if (inv.status === 'void') throw new Error('Invoice is already voided');
 
         // Count verified payments — these block void
@@ -1215,6 +1224,7 @@ export async function verifyPayment(paymentId: string) {
         });
 
         if (!payment || !payment.invoice) throw new Error('Payment not found');
+        await assertCentreActive(payment.invoice.centreId, session.user.organisationId!, tx);
         if (payment.status === 'verified') throw new Error('Payment is already verified');
         if (payment.invoice.organisationId !== session.user.organisationId) throw new Error('Unauthorized');
 
@@ -1267,6 +1277,7 @@ export async function failPayment(paymentId: string) {
         });
 
         if (!payment || !payment.invoice) throw new Error('Payment not found');
+        await assertCentreActive(payment.invoice.centreId, session.user.organisationId!, tx);
         if (payment.invoice.organisationId !== session.user.organisationId) throw new Error('Unauthorized');
 
         if (userRole !== 'ORG_OWNER') {
@@ -1321,6 +1332,7 @@ export async function reversePayment(
         });
 
         if (!payment || !payment.invoice) throw new Error('Payment not found');
+        await assertCentreActive(payment.invoice.centreId, session.user.organisationId!, tx);
         if (payment.invoice.organisationId !== session.user.organisationId) throw new Error('Unauthorized');
 
         const userRole = (session.user as any).role;
@@ -1409,6 +1421,8 @@ export async function resendInvoiceEmail(invoiceId: string): Promise<{ success: 
             return { success: false, error: 'Unauthorized: No access to this centre' };
         }
     }
+    try { await assertCentreActive(invoice.centreId, session.user.organisationId); }
+    catch { return { success: false, error: 'Centre not found or archived' }; }
     if (invoice.status === 'paid') return { success: false, error: 'This invoice is already marked as paid.' };
     if (invoice.status === 'void') return { success: false, error: 'Cannot send a voided invoice.' };
     if (invoice.status === 'draft') return { success: false, error: 'Issue the draft first, then choose Send invoice by email separately.' };
@@ -1462,6 +1476,7 @@ export async function issueDraftInvoice(invoiceId: string) {
             .for('update');
 
         if (!invoice) throw new Error('Invoice not found');
+        await assertCentreActive(invoice.centreId, orgId, tx);
 
         // Centre access check
         if (userRole !== 'ORG_OWNER') {
@@ -1611,6 +1626,7 @@ export async function updateDraftInvoice(invoiceId: string, data: UpdateDraftInv
             .for('update');
 
         if (!invoice) throw new Error('Invoice not found');
+        await assertCentreActive(invoice.centreId, orgId, tx);
 
         if (userRole !== 'ORG_OWNER') {
             const accessibleCentreIds = await getUserAccessibleCentreIds(session.user.id);
@@ -1707,6 +1723,7 @@ export async function discardDraftInvoice(invoiceId: string) {
             .for('update');
 
         if (!invoice) throw new Error('Invoice not found');
+        await assertCentreActive(invoice.centreId, orgId, tx);
 
         if (userRole !== 'ORG_OWNER') {
             const accessibleCentreIds = await getUserAccessibleCentreIds(session.user.id);
@@ -1793,6 +1810,7 @@ export async function updateInvoiceServiceType(invoiceId: string, nextServiceTyp
             .for('update');
 
         if (!invoice) throw new Error('Invoice not found');
+        await assertCentreActive(invoice.centreId, orgId, tx);
 
         if (userRole !== 'ORG_OWNER') {
             const accessibleCentreIds = await getUserAccessibleCentreIds(session.user.id);

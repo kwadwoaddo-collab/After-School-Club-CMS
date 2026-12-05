@@ -506,6 +506,7 @@ export default function InvoiceDetailsClient({ invoice, organisationName, userRo
                                     {invoice.centre?.name && (
                                         <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-accent-soft text-accent rounded-full text-xs font-bold ring-1 ring-accent/20">
                                             {invoice.centre.name}
+                                            {invoice.centre.archivedAt ? ' (Archived)' : ''}
                                         </span>
                                     )}
                                     <span

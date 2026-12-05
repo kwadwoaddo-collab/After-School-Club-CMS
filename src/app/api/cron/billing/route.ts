@@ -1,10 +1,11 @@
+import { assertCentreActive } from '@/lib/centre-active';
 import { logger } from '@/lib/logger';
 import { normaliseServiceType } from '@/features/finance/service-type';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { verifyCronAuthorization } from '@/lib/cron-auth';
 import {
-    billingConfigs, billingRuns, billingCycleSkips, invoices, organisations,
+    billingConfigs, billingRuns, billingCycleSkips, invoices,
 } from '@/db/schema';
 import { eq, and, or, ne, sql, desc, inArray } from 'drizzle-orm';
 import {
@@ -67,15 +68,16 @@ export async function POST(request: NextRequest) {
         const fetchedConfigs = await db.query.billingConfigs.findMany({
             where: and(
                 eq(billingConfigs.status, 'active'),
+                sql`EXISTS (SELECT 1 FROM centres active_centre WHERE active_centre.id = ${billingConfigs.centreId} AND active_centre.organisation_id = ${billingConfigs.organisationId} AND active_centre.archived_at IS NULL)`,
                 sql`EXISTS (
-                    SELECT 1 FROM ${organisations}
-                    WHERE ${organisations.id} = ${billingConfigs.organisationId}
-                      AND ${organisations.approvalStatus} = 'ACTIVE'
+                    SELECT 1 FROM organisations active_org
+                    WHERE active_org.id = ${billingConfigs.organisationId}
+                      AND active_org.approval_status = 'ACTIVE'
                 )`,
             ),
             with: {
                 centre: {
-                    columns: { id: true },
+                    columns: { id: true, archivedAt: true },
                     with: {
                         organisation: { columns: { id: true, approvalStatus: true } },
                     },
@@ -102,7 +104,7 @@ export async function POST(request: NextRequest) {
             const orgStatus =
                 config.centre?.organisation?.approvalStatus ??
                 (config as { organisation?: { approvalStatus?: string } }).organisation?.approvalStatus;
-            return !orgStatus || orgStatus === 'ACTIVE';
+            return !config.centre?.archivedAt && (!orgStatus || orgStatus === 'ACTIVE');
         });
 
         for (const config of configs) {
@@ -286,6 +288,7 @@ export async function POST(request: NextRequest) {
                     }));
 
                     const generatedResult = await db.transaction(async (tx) => {
+                        await assertCentreActive(config.centreId, config.organisationId, tx);
                         // Advisory lock on config and period to serialize overlapping cron runs
                         await lockBillingConfiguration(tx, config.id);
                         const lockKey = `billing_config:${config.id}:${periodStartStr}`;

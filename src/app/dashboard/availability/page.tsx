@@ -3,7 +3,7 @@ import { requireTenantSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import { db } from '@/db';
 import { centres, centreAvailabilityRules } from '@/db/schema';
-import { eq, inArray, and } from 'drizzle-orm';
+import { eq, inArray, and, isNull } from 'drizzle-orm';
 import { Clock, MapPin, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -38,6 +38,7 @@ export default async function AvailabilityPage() {
         ? await db.query.centres.findMany({
             where: and(
                 eq(centres.organisationId, orgId),
+                isNull(centres.archivedAt),
                 inArray(centres.id, accessibleCentreIds)
             ),
             with: { availabilityRules: true },

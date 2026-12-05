@@ -139,12 +139,13 @@ export async function POST(request: NextRequest) {
             }
         }
 
-        // Validate centreId belongs to this org before any writes (prevents cross-org injection)
+        // Validate centreId belongs to this org and is active before any writes (prevents cross-org injection)
         if (centreId) {
             const centre = await db.query.centres.findFirst({
                 where: and(
                     eq(centres.id, centreId),
-                    eq(centres.organisationId, session.user.organisationId)
+                    eq(centres.organisationId, session.user.organisationId),
+                    isNull(centres.archivedAt)
                 ),
                 columns: { id: true },
             });

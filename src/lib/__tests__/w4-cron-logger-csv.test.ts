@@ -70,6 +70,7 @@ vi.mock('@/db', () => ({
     select: (...args: unknown[]) => mockDbSelect(...args),
     execute: (...args: unknown[]) => mockDbExecute(...args),
     query: {
+      centres: { findMany: async () => [{ id: 'centre-1' }] },
       organisations: { findMany: (...args: unknown[]) => mockDbQueryOrgs(...args) },
       users: { findMany: (...args: unknown[]) => mockDbQueryUsers(...args) },
       auditEvents: { findFirst: (...args: unknown[]) => mockDbQueryAuditEvents(...args) },
@@ -382,3 +383,6 @@ describe('Wave 4B — CSV safety, logger 1st-arg redaction, security headers, re
     vi.doUnmock('@/lib/services/email-outbox');
   });
 });
+
+// Active fixtures; archived-centre guards are exercised against real PostgreSQL.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

@@ -514,3 +514,6 @@ describe('S-1: GET /api/register/prefill — cross-org isolation', () => {
         expect(body.parents[0].email).toBe('jane@test.com');
     });
 });
+
+// Active fixtures; archived-centre guard coverage lives in centre-archive.pg-isolated.test.ts.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

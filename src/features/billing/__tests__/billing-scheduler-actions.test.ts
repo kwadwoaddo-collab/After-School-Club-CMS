@@ -423,3 +423,6 @@ describe('Billing Scheduler Actions (§26, §27, B7, B8, B9)', () => {
         });
     });
 });
+
+// Active fixtures; archived-centre guards are exercised against real PostgreSQL.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

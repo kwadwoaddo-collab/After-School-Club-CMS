@@ -1,6 +1,6 @@
 import { db } from '@/db';
 import { bookings, bookingAttendees, children, centres } from '@/db/schema';
-import { eq, sql, and, gte, lt, asc, inArray } from 'drizzle-orm';
+import { eq, sql, and, gte, lt, asc, inArray, isNull } from 'drizzle-orm';
 import Link from 'next/link';
 import { Calendar, ChevronRight } from 'lucide-react';
 import { startOfDay, endOfDay, format } from 'date-fns';
@@ -54,7 +54,7 @@ export default async function DashboardSchedule({
         : hasCentres
             ? inArray(bookings.centreId, accessibleCentreIds)
             : effectiveIsOwner
-                ? eq(centres.organisationId, org.id)
+                ? and(eq(centres.organisationId, org.id), isNull(centres.archivedAt))
                 : sql`false`;
 
     const todayBookings = await db.select({

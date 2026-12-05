@@ -21,7 +21,7 @@ async function access(centreId: string, manage = false) {
 async function lockLiveManager(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], userId: string, organisationId: string, centreId: string) {
     const [membership] = await tx.select({ role: orgMemberships.role }).from(orgMemberships).where(and(eq(orgMemberships.userId, userId), eq(orgMemberships.organisationId, organisationId))).for('share');
     if (!membership || !['ORG_OWNER', 'MANAGER'].includes(membership.role)) throw new Error('You do not have permission to manage these documents.');
-    const [centre] = await tx.select({ id: centres.id }).from(centres).where(and(eq(centres.id, centreId), eq(centres.organisationId, organisationId))).for('share');
+    const [centre] = await tx.select({ id: centres.id }).from(centres).where(and(eq(centres.id, centreId), eq(centres.organisationId, organisationId), isNull(centres.archivedAt))).for('share');
     if (!centre) throw new Error('You do not have permission to manage these documents.');
     if (membership.role !== 'ORG_OWNER') {
         const [assigned] = await tx.select({ role: centreMemberships.role }).from(centreMemberships).where(and(eq(centreMemberships.userId, userId), eq(centreMemberships.centreId, centreId))).for('share');

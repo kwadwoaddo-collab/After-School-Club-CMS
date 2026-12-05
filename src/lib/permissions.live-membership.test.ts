@@ -12,3 +12,18 @@ describe('live organisation entitlement in centre helpers',()=>{
  it('preserves a valid assigned centre role and owner access within their tenant',async()=>{expect(await canUserAccessCentre('user','centre')).toBe(true);expect(await getVisibleChildIds('user','org')).toBeNull();expect(await getVisibleChildIds('user','other')).toEqual([]);mocks.org.mockResolvedValue({role:'FRONT_DESK'});mocks.membership.mockResolvedValue({role:'FRONT_DESK',centre:{organisationId:'org'}});expect(await getUserRoleForCentre('user','centre')).toBe('FRONT_DESK');});
  it('does not turn a database outage into an allow decision',async()=>{mocks.org.mockRejectedValue(new Error('unavailable'));await expect(canUserAccessCentre('user','centre')).rejects.toThrow('unavailable');});
 });
+describe('archived centres are hidden from access checks',()=>{
+ it('owner queries add archived_at IS NULL',async()=>{
+  await getUserAccessibleCentres('user');await canUserAccessCentre('user','centre');await getUserRoleForCentre('user','centre');
+  for(const call of [mocks.centres.mock.calls[0][0],mocks.centre.mock.calls[0][0],mocks.centre.mock.calls[1][0]]){expect(new PgDialect().sqlToQuery(call.where).sql).toMatch(/"archived_at" is null/);}
+ });
+ it('staff lose access to an archived assigned centre',async()=>{
+  mocks.org.mockResolvedValue({role:'MANAGER'});
+  const archived={id:'a',organisationId:'org',archivedAt:new Date()};
+  mocks.membership.mockResolvedValue({role:'MANAGER',centre:archived});
+  expect(await canUserAccessCentre('user','a')).toBe(false);
+  expect(await getUserRoleForCentre('user','a')).toBeNull();
+  mocks.memberships.mockResolvedValue([{centre:archived},{centre:{id:'b',organisationId:'org',archivedAt:null}}]);
+  expect(await getUserAccessibleCentres('user')).toEqual([{id:'b',organisationId:'org',archivedAt:null}]);
+ });
+});

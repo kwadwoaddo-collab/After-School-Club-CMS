@@ -11,6 +11,7 @@ import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/ToastProvider';
+import { CentreDangerZone } from '../../CentreDangerZone';
 
 interface SessionSlot {
     name: string;
@@ -83,7 +84,7 @@ function mapFriendlyCentreError(error: unknown): string {
     return raw;
 }
 
-export default function CentreSettingsClient({ centre, orgSlug = '' }: { centre: any; orgSlug?: string }) {
+export default function CentreSettingsClient({ centre, orgSlug = '', isOwner = false }: { centre: any; orgSlug?: string; isOwner?: boolean }) {
     const router = useRouter();
     const { toast } = useToast();
     const [activeTab, setActiveTab] = useState<'general' | 'sessions' | 'billing'>('general');
@@ -161,6 +162,7 @@ export default function CentreSettingsClient({ centre, orgSlug = '' }: { centre:
     const bookingUrl = `${origin}/book/${orgSlug}/${centre.slug}`;
 
     return (
+        <>
         <form onSubmit={(e) => { void handleSubmit(onSubmit)(e); }} className="max-w-4xl mx-auto pb-36 lg:pb-24 space-y-5">
             {/* Header & Tabs */}
             <Link
@@ -574,5 +576,7 @@ export default function CentreSettingsClient({ centre, orgSlug = '' }: { centre:
                 </div>
             )}
         </form>
+        {isOwner && !centre.archivedAt && <CentreDangerZone centreId={centre.id} centreName={centre.name} />}
+        </>
     );
 }

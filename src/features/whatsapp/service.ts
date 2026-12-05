@@ -41,6 +41,11 @@ export async function sendInvoiceTemplate(
         return { success: false, error: 'This message cannot be sent for the invoice in its current state' };
     }
 
+    const [activeCentre] = await db.select({ id: centres.id }).from(centres).where(and(
+        eq(centres.id, invoice.centreId), eq(centres.organisationId, orgId), isNull(centres.archivedAt),
+    ));
+    if (!activeCentre) return { success: false, error: 'Centre not found or archived' };
+
     const [parent] = await db.select({ id: parents.id, firstName: parents.firstName, phone: parents.phone })
         .from(parents).where(and(eq(parents.id, invoice.parentId), eq(parents.organisationId, orgId), isNull(parents.deletedAt)));
     if (!parent) return { success: false, error: 'Parent not found' };

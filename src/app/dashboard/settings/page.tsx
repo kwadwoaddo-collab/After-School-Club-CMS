@@ -6,7 +6,7 @@ import { getUserAccessibleCentres } from '@/lib/permissions';
 import { getTrustedApplicationUrl } from '@/lib/base-url';
 import { db } from '@/db';
 import { organisations, centres } from '@/db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import SettingsTabs from '@/features/settings/components/SettingsTabs';
 
 export const metadata: Metadata = {
@@ -32,7 +32,7 @@ export default async function SettingsPage() {
         ),
         isOwner
             ? db.query.centres.findMany({
-                where: eq(centres.organisationId, orgId),
+                where: and(eq(centres.organisationId, orgId), isNull(centres.archivedAt)),
                 orderBy: (centres, { asc }) => [asc(centres.name)],
             })
             : getUserAccessibleCentres(session.user.id),

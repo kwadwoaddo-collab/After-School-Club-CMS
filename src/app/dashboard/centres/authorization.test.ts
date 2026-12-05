@@ -16,6 +16,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 vi.mock('@/lib/auth', () => ({
   auth: vi.fn(),
@@ -199,5 +200,25 @@ describe('PATCH /api/centres/[id]/subdomain', () => {
     const res = await PATCH(makeRequest({ subdomain: 'dagenham' }), { params: Promise.resolve({ id: 'centre-1' }) });
     expect(res.status).toBe(200);
     expect(db.update).toHaveBeenCalled();
+  });
+
+  it('includes isNull(centres.archivedAt) in the clear-subdomain update WHERE clause', async () => {
+    const { auth } = await import('@/lib/auth');
+    (auth as any).mockResolvedValueOnce(sessionFor('ORG_OWNER'));
+    const { db } = await import('@/db');
+    (db.query.centres.findFirst as any).mockResolvedValueOnce({ id: 'centre-1' });
+    const whereSpy = vi.fn().mockResolvedValue(undefined);
+    (db.update as any).mockReturnValueOnce({
+      set: vi.fn(() => ({
+        where: whereSpy,
+      })),
+    });
+
+    const { PATCH } = await import('../../api/centres/[id]/subdomain/route');
+    const res = await PATCH(makeRequest({ subdomain: null }), { params: Promise.resolve({ id: 'centre-1' }) });
+    expect(res.status).toBe(200);
+    expect(whereSpy).toHaveBeenCalledTimes(1);
+    const compiled = new PgDialect().sqlToQuery(whereSpy.mock.calls[0][0] as never);
+    expect(compiled.sql).toContain('"centres"."archived_at" is null');
   });
 });

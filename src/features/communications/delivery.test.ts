@@ -21,10 +21,15 @@ import {
 } from './delivery';
 import { db } from '@/db';
 import { sendEmail } from '@/lib/services/email';
+import { assertCentreActive } from '@/lib/centre-active';
 
 // Top-level Mocks
 vi.mock('@/lib/services/email', () => ({
   sendEmail: vi.fn(),
+}));
+
+vi.mock('@/lib/centre-active', () => ({
+  assertCentreActive: vi.fn(),
 }));
 
 vi.mock('@/lib/logger', () => ({
@@ -673,6 +678,47 @@ describe('Broadcast Delivery Processor & Utilities', () => {
       } finally {
         nowSpy.mockRestore();
       }
+    });
+
+    describe('centre archive guard', () => {
+      const setup = () => {
+        vi.spyOn(db, 'execute')
+          .mockResolvedValueOnce({ rows: [{
+            id: 'del-centre', organisationId: 'org-1', broadcastId: 'b-c',
+            recipientEmail: 'c@synthetic.org', recipientName: 'C', channel: 'email',
+            status: 'PROCESSING', attemptCount: 3, claimToken: 'w-c',
+          }] } as any)
+          .mockResolvedValueOnce({ rows: [{ sent_count: 0, failed_count: 0, pending_count: 1, total_count: 1 }] } as any);
+        vi.spyOn(db, 'select').mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ id: 'b-c', organisationId: 'org-1', centreId: 'centre-1', subject: 'S', message: 'M' }]),
+          }),
+        } as any);
+        const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) });
+        vi.spyOn(db, 'update').mockReturnValue({ set: setMock } as any);
+        return setMock;
+      };
+
+      it('marks delivery permanently FAILED when the centre is archived', async () => {
+        const setMock = setup();
+        vi.mocked(assertCentreActive).mockRejectedValueOnce(new Error('Centre not found or archived'));
+        const res = await processBroadcastDeliveries({ broadcastId: 'b-c', limit: 10, workerToken: 'w-c' });
+        expect(res.failedCount).toBe(1);
+        expect(res.retriedCount).toBe(0);
+        expect(sendEmail).not.toHaveBeenCalled();
+        expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'FAILED', lastError: 'Organisation is not active' }));
+      });
+
+      it('keeps delivery PENDING (never FAILED) on a transient centre-check error', async () => {
+        const setMock = setup();
+        vi.mocked(assertCentreActive).mockRejectedValueOnce(new Error('fetch failed: Neon connection timeout'));
+        const res = await processBroadcastDeliveries({ broadcastId: 'b-c', limit: 10, workerToken: 'w-c' });
+        expect(res.failedCount).toBe(0);
+        expect(res.retriedCount).toBe(1);
+        expect(sendEmail).not.toHaveBeenCalled();
+        expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'PENDING', nextAttemptAt: expect.any(Date), attemptCount: 2, claimToken: null }));
+        expect(setMock).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'FAILED' }));
+      });
     });
   });
 });

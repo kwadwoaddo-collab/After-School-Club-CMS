@@ -1,7 +1,7 @@
 import BookingForm from '@/features/bookings/components/BookingForm';
 import { db } from '@/db';
 import { centres, organisations } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { type Metadata } from 'next';
 import { normalizeString } from '@/lib/search-params';
@@ -46,7 +46,7 @@ export async function generateMetadata({
     where: eq(organisations.slug, orgSlug),
     with: {
       centres: {
-        where: eq(centres.slug, centreSlug),
+        where: and(eq(centres.slug, centreSlug), isNull(centres.archivedAt)),
         limit: 1,
       },
     },
@@ -89,7 +89,7 @@ export default async function BookingPage({
   const orgCentres = await db
     .select()
     .from(centres)
-    .where(eq(centres.organisationId, org.id));
+    .where(and(eq(centres.organisationId, org.id), isNull(centres.archivedAt)));
 
   const centre = orgCentres.find(c => c.slug === centreSlug);
 

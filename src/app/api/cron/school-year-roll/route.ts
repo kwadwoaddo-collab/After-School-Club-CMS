@@ -152,6 +152,7 @@ export async function GET(req: NextRequest) {
             END AS next_year
           FROM ${children}
           WHERE deleted_at IS NULL
+            AND (centre_id IS NULL OR EXISTS (SELECT 1 FROM centres active_centre WHERE active_centre.id = children.centre_id AND active_centre.archived_at IS NULL))
         ),
         updated AS (
           UPDATE ${children} AS c

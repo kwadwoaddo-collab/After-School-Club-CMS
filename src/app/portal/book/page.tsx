@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, CalendarPlus, CalendarClock } from 'lucide-react';
 import { db } from '@/db';
 import { bookings, bookingAttendees, centres } from '@/db/schema';
-import { eq, inArray, and } from 'drizzle-orm';
+import { eq, inArray, and, isNull } from 'drizzle-orm';
 import { BookingFlow } from './BookingFlow';
 
 interface Props {
@@ -37,7 +37,7 @@ export default async function PortalBookPage({ searchParams }: Props) {
                 sessionSlots: centres.sessionSlots,
             })
             .from(centres)
-            .where(inArray(centres.id, familyCentreIds))
+            .where(and(inArray(centres.id, familyCentreIds), isNull(centres.archivedAt)))
         : db
             .select({
                 id: centres.id,
@@ -46,7 +46,7 @@ export default async function PortalBookPage({ searchParams }: Props) {
                 sessionSlots: centres.sessionSlots,
             })
             .from(centres)
-            .where(eq(centres.organisationId, parent.organisationId));
+            .where(and(eq(centres.organisationId, parent.organisationId), isNull(centres.archivedAt)));
 
     // Guard rescheduleBookingId with isValidUuid (W4-D12) and join bookingAttendees in 1 RTT (FE P2-1)
     const reschedulePromise = isValidUuid(rescheduleBookingId)

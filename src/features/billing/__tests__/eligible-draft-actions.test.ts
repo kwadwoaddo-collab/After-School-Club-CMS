@@ -69,3 +69,6 @@ describe('eligible draft preparation server boundary', () => {
         expect(mocks.lockedConfig).toHaveBeenCalledOnce(); expect(mocks.insert).not.toHaveBeenCalled();
     });
 });
+
+// Active fixtures; archived-centre guards are exercised against real PostgreSQL.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));
