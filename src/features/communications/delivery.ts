@@ -442,7 +442,28 @@ export async function processBroadcastDeliveries(options: {
     let archivedCentre = false;
     if (broadcast.centreId) {
       try { await assertCentreActive(broadcast.centreId, delivery.organisationId); }
-      catch { archivedCentre = true; }
+      catch (centreError) {
+        if (centreError instanceof Error && centreError.message === 'Centre not found or archived') {
+          archivedCentre = true;
+        } else {
+          // Transient failure (DB/network): release for retry, never a permanent FAILED.
+          // Refund the claim's attempt so an outage cannot exhaust MAX_DELIVERY_ATTEMPTS.
+          await db
+            .update(broadcastDeliveries)
+            .set({
+              status: 'PENDING',
+              nextAttemptAt: new Date(Date.now() + 60 * 1000),
+              lastError: 'Centre status check failed; will retry',
+              claimToken: null,
+              leaseExpiresAt: null,
+              attemptCount: Math.max(0, (delivery.attemptCount || 1) - 1),
+              updatedAt: new Date(),
+            })
+            .where(sql`${broadcastDeliveries.id} = ${delivery.id} AND ${broadcastDeliveries.claimToken} = ${workerToken}`);
+          retriedCount++;
+          continue;
+        }
+      }
     }
     if (archivedCentre || inactiveOrgIds?.has(delivery.organisationId)) {
       await db
