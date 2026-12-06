@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { sendEmail } from '@/lib/services/email';
 import { auth } from '@/lib/auth';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
+import { assertCentreActive } from '@/lib/centre-active';
 
 /**
  * Milestone 3H, known test failure (see project-notes/
@@ -648,11 +649,13 @@ describe('Communications Actions', () => {
       const badRes = await markWhatsAppDeliverySent('del-email');
       expect(badRes.success).toBe(false);
 
-      (db.select as any).mockReturnValueOnce(
-        makeSelectChain([
-          { id: 'del-wa', broadcastId: 'b-1', channel: 'whatsapp', status: 'AWAITING_HANDOFF', parentId: 'p1' },
-        ])
-      );
+      (db.select as any)
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: 'del-wa', broadcastId: 'b-1', channel: 'whatsapp', status: 'AWAITING_HANDOFF', parentId: 'p1' },
+          ])
+        )
+        .mockReturnValueOnce(makeSelectChain([{ centreId: 'centre-1' }]));
 
       const okRes = await markWhatsAppDeliverySent('del-wa');
       expect(okRes.success).toBe(true);
@@ -721,5 +724,51 @@ describe('Communications Actions', () => {
       const allowed = await markWhatsAppDeliverySent('del-wa-2');
       expect(allowed).toEqual({ success: true, broadcastId: 'b-own' });
     });
+
+    it('rejects ORG_OWNER createWhatsAppBroadcast when target centre is archived', async () => {
+      (auth as any).mockResolvedValue(ownerSession());
+      vi.mocked(assertCentreActive).mockRejectedValueOnce(new Error('Centre not found or archived'));
+
+      const result = await createWhatsAppBroadcast({
+        centreId: 'centre-archived',
+        audienceParentIds: ['p1'],
+        subject: 'Reminder',
+        message: 'Should be blocked',
+      });
+
+      expect(assertCentreActive).toHaveBeenCalledWith('centre-archived', 'org-1');
+      expect(result).toEqual({
+        success: false,
+        count: 0,
+        sent: 0,
+        failed: 0,
+        error: 'Centre not found or archived',
+      });
+      expect(db.select).not.toHaveBeenCalled();
+    });
+
+    it('rejects ORG_OWNER markWhatsAppDeliverySent when parent broadcast centre is archived', async () => {
+      (auth as any).mockResolvedValue(ownerSession());
+      (db.select as any)
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: 'del-wa-arch', broadcastId: 'b-arch', channel: 'whatsapp', status: 'AWAITING_HANDOFF', parentId: 'p1' },
+          ])
+        )
+        .mockReturnValueOnce(makeSelectChain([{ centreId: 'centre-archived' }]));
+      vi.mocked(assertCentreActive).mockRejectedValueOnce(new Error('Centre not found or archived'));
+
+      const result = await markWhatsAppDeliverySent('del-wa-arch');
+
+      expect(assertCentreActive).toHaveBeenCalledWith('centre-archived', 'org-1');
+      expect(result).toEqual({
+        success: false,
+        error: 'Centre not found or archived',
+      });
+      expect(dbUpdateSetMock).not.toHaveBeenCalled();
+    });
   });
 });
+
+// Active fixtures; archived-centre guards are exercised against real PostgreSQL.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

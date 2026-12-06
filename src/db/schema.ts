@@ -116,6 +116,12 @@ export const centres = pgTable('centres', {
   // approvalDate: added in migration 0007 — uncomment after running: ALTER TABLE centres ADD COLUMN approval_date varchar(100)
   // approvalDate: varchar('approval_date', { length: 100 }),
 
+  // Soft-archive (migration 0041). NULL = active. Archived centres keep ALL their data (no cascade);
+  // they are only hidden from access checks, switchers and public routes. Owner can restore.
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  archivedBy: uuid('archived_by'),
+  archiveReason: varchar('archive_reason', { length: 500 }),
+
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({

@@ -1,4 +1,5 @@
 'use server';
+import { assertCentreActive } from '@/lib/centre-active';
 
 /**
  * Billing server actions — family agreed-fee model.
@@ -52,6 +53,7 @@ import { syncBookingOutcomeFromRegistration } from '@/lib/services/booking-outco
  * their accessible-centres list.
  */
 async function assertCentreAccess(session: TypedSession, centreId: string): Promise<void> {
+    await assertCentreActive(centreId, session.user.organisationId!);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- session.user.role isn't in the base NextAuth type; same cast pattern used throughout src/features/finance/actions.ts
     const userRole = (session.user as any).role;
     if (userRole === 'ORG_OWNER') return;

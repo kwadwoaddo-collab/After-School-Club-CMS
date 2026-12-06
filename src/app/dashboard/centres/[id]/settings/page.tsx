@@ -36,9 +36,9 @@ export default async function CentreSettingsPage({ params }: { params: Promise<{
         return redirect('/dashboard/centres');
     }
 
-    if (!centre) {
+    if (!centre || centre.archivedAt) {
         return redirect('/dashboard/centres');
     }
 
-    return <CentreSettingsClient centre={centre} orgSlug={org?.slug || ''} />;
+    return <CentreSettingsClient centre={centre} orgSlug={org?.slug || ''} isOwner={session.user.role === 'ORG_OWNER'} />;
 }

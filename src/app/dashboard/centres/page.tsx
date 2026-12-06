@@ -4,7 +4,7 @@ import { requireAuth } from '@/lib/require-auth';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
 import { db } from '@/db';
 import { organisations, centres, bookings } from '@/db/schema';
-import { eq, and, gte, lt, sql, inArray } from 'drizzle-orm';
+import { eq, and, gte, lt, sql, inArray, isNull, isNotNull, desc } from 'drizzle-orm';
 import Link from 'next/link';
 import { Plus, MapPin, ChevronRight, Building2, AlertTriangle } from 'lucide-react';
 import { startOfDay, endOfDay, addDays } from 'date-fns';
@@ -14,6 +14,7 @@ import HeaderPortal from '@/components/dashboard/HeaderPortal';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
+import { ArchivedCentresList, type ArchivedCentreRow } from './ArchivedCentresList';
 
 export default async function CentresPage() {
     const { session } = await requireAuth({ roles: ['ORG_OWNER', 'MANAGER'] });
@@ -25,12 +26,13 @@ export default async function CentresPage() {
     let centreIds: string[] = [];
     let bookingCounts: any[] = [];
     let centresWithStats: any[] = [];
+    let archivedCentres: ArchivedCentreRow[] = [];
 
     const now = new Date();
     const next7Days = addDays(now, 7);
 
     try {
-        const [[foundOrg], managerAccessibleIds, ownerCentres] = await Promise.all([
+        const [[foundOrg], managerAccessibleIds, ownerCentres, ownerArchived] = await Promise.all([
             db
                 .select()
                 .from(organisations)
@@ -42,9 +44,17 @@ export default async function CentresPage() {
                 : db
                     .select()
                     .from(centres)
-                    .where(eq(centres.organisationId, session.user.organisationId)),
+                    .where(and(eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt))),
+            userRole === 'MANAGER'
+                ? Promise.resolve([])
+                : db
+                    .select({ id: centres.id, name: centres.name, archivedAt: centres.archivedAt })
+                    .from(centres)
+                    .where(and(eq(centres.organisationId, session.user.organisationId), isNotNull(centres.archivedAt)))
+                    .orderBy(desc(centres.archivedAt)),
         ]);
         org = foundOrg;
+        archivedCentres = ownerArchived.map(c => ({ id: c.id, name: c.name, archivedAt: c.archivedAt ? c.archivedAt.toISOString() : null }));
 
         if (org) {
             if (userRole === 'MANAGER') {
@@ -54,6 +64,7 @@ export default async function CentresPage() {
                         .from(centres)
                         .where(and(
                             eq(centres.organisationId, org.id),
+                            isNull(centres.archivedAt),
                             inArray(centres.id, managerAccessibleIds)
                         ))
                     : [];
@@ -271,6 +282,8 @@ export default async function CentresPage() {
                     </div>
                 </>
             )}
+
+            <ArchivedCentresList centres={archivedCentres} />
         </div>
     );
 }

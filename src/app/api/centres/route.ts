@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '@/lib/session';
 import { db } from '@/db';
 import { centres } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 
 import { getUserAccessibleCentres } from '@/lib/permissions';
 
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
             const orgCentres = await db
                 .select({ id: centres.id, name: centres.name })
                 .from(centres)
-                .where(eq(centres.organisationId, session.user.organisationId));
+                .where(and(eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt)));
             return NextResponse.json(orgCentres);
         }
 

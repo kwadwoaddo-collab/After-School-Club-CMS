@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '@/lib/session';
 import { db } from '@/db';
 import { orgMemberships, centreMemberships, centres } from '@/db/schema';
-import { eq, and, inArray } from 'drizzle-orm';
+import { eq, and, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
 import { revalidatePath } from 'next/cache';
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Validate that all requested centreIds belong to the org
+        // Validate that all requested centreIds belong to the org and are active
         if (uniqueCentreIds.length > 0) {
             const orgCentres = await db
                 .select({ id: centres.id })
@@ -110,7 +110,8 @@ export async function POST(request: NextRequest) {
                 .where(
                     and(
                         eq(centres.organisationId, orgId),
-                        inArray(centres.id, uniqueCentreIds)
+                        inArray(centres.id, uniqueCentreIds),
+                        isNull(centres.archivedAt)
                     )
                 );
             const validIds = new Set(orgCentres.map((c) => c.id));
@@ -139,7 +140,7 @@ export async function POST(request: NextRequest) {
         const allOrgCentres =
             currentUser.role === 'ORG_OWNER'
                 ? await db.query?.centres?.findMany?.({
-                      where: eq(centres.organisationId, orgId),
+                      where: and(eq(centres.organisationId, orgId), isNull(centres.archivedAt)),
                       columns: { id: true },
                   })
                 : undefined;

@@ -544,3 +544,6 @@ describe('PM-2B — Broadcast Delivery Durability & Security Suite', () => {
     });
   });
 });
+
+// Active fixtures; archived-centre guards are exercised against real PostgreSQL.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

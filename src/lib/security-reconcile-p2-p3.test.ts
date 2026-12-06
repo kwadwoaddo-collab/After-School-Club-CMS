@@ -689,3 +689,6 @@ describe('Priority 2 & Priority 3 Security Reconciliation Suite', () => {
     });
   });
 });
+
+// Active fixtures; archived-centre guard coverage lives in centre-archive.pg-isolated.test.ts.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

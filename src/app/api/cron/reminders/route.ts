@@ -2,7 +2,7 @@ import { logger } from '@/lib/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { bookings } from '@/db/schema';
-import { and, gte, lte, ne } from 'drizzle-orm';
+import { and, gte, lte, ne, sql } from 'drizzle-orm';
 import { startOfDay, endOfDay, addDays } from 'date-fns';
 import { Resend } from 'resend';
 import { InferSelectModel } from 'drizzle-orm';
@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
                 gte(bookings.startAt, tomorrowStart),
                 lte(bookings.startAt, tomorrowEnd),
                 ne(bookings.status, 'cancelled'),
+                sql`EXISTS (SELECT 1 FROM centres active_centre WHERE active_centre.id = ${bookings.centreId} AND active_centre.archived_at IS NULL)`,
             ),
             with: {
                 parent: true,
@@ -94,6 +95,7 @@ export async function POST(req: NextRequest) {
             break;
         }
 
+        if (booking.centre?.archivedAt) continue;
         if (!booking.parent?.email) continue;
         if (booking.parent.deletedAt) continue;
         if (booking.status === 'cancelled') continue;

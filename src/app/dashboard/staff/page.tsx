@@ -3,7 +3,7 @@ import { requireAuth } from '@/lib/require-auth';
 import { getUserAccessibleCentres } from '@/lib/permissions';
 import { db } from '@/db';
 import { users, centreMemberships, centres, staffInvites, orgMemberships, verificationTokens } from '@/db/schema';
-import { eq, desc, inArray } from 'drizzle-orm';
+import { eq, and, isNull, desc, inArray } from 'drizzle-orm';
 import Link from 'next/link';
 import { UserPlus, Crown, Briefcase, MonitorSmartphone, GraduationCap } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -84,12 +84,12 @@ export default async function StaffPage() {
                 })
                 .from(centreMemberships)
                 .innerJoin(centres, eq(centreMemberships.centreId, centres.id))
-                .where(eq(centres.organisationId, orgId)),
+                .where(and(eq(centres.organisationId, orgId), isNull(centres.archivedAt))),
             isOwner
                 ? db
                     .select({ id: centres.id, name: centres.name })
                     .from(centres)
-                    .where(eq(centres.organisationId, orgId))
+                    .where(and(eq(centres.organisationId, orgId), isNull(centres.archivedAt)))
                     .orderBy(centres.name)
                 : Promise.resolve([]),
             db

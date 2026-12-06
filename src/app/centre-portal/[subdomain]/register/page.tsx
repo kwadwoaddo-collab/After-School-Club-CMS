@@ -1,6 +1,6 @@
 import { db } from '@/db';
 import { centres, organisations } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
 import { getTrustedApplicationUrl } from '@/lib/base-url';
 
@@ -21,7 +21,7 @@ export default async function CentrePortalRegister({ params }: Props) {
     const appUrl = getTrustedApplicationUrl();
 
     const centre = await db.query.centres.findFirst({
-        where: eq(centres.subdomain, subdomain),
+        where: and(eq(centres.subdomain, subdomain), isNull(centres.archivedAt)),
         columns: { id: true, slug: true, organisationId: true },
     });
 

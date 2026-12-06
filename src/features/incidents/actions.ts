@@ -174,7 +174,8 @@ export async function createIncident(data: {
     const centre = await db.query.centres.findFirst({
         where: and(
             eq(centres.id, data.centreId),
-            eq(centres.organisationId, session.user.organisationId)
+            eq(centres.organisationId, session.user.organisationId),
+            isNull(centres.archivedAt)
         ),
         columns: { id: true },
     });

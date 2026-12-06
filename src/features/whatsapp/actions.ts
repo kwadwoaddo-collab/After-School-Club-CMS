@@ -81,7 +81,7 @@ export async function saveWhatsAppCentreConfig(input: { centreId: string; phoneN
     if ('error' in a) return { success: false as const, error: a.error };
     const d = parsed.data;
 
-    const [centre] = await db.select({ id: centres.id }).from(centres).where(and(eq(centres.id, d.centreId), eq(centres.organisationId, a.orgId)));
+    const [centre] = await db.select({ id: centres.id }).from(centres).where(and(eq(centres.id, d.centreId), eq(centres.organisationId, a.orgId), isNull(centres.archivedAt)));
     if (!centre) return { success: false as const, error: 'Centre not found' };
     if (!(await hasCentreAccess(a, d.centreId))) return { success: false as const, error: 'Unauthorized: No access to this centre' };
     if (d.enabled && !d.phoneNumberId) return { success: false as const, error: 'Enter the Meta phone number ID before enabling' };

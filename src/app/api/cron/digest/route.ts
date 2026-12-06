@@ -2,8 +2,8 @@ import { logger } from '@/lib/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { verifyCronAuthorization } from '@/lib/cron-auth';
-import { organisations, users, notifications, auditEvents } from '@/db/schema';
-import { eq, and, inArray, gte, lt } from 'drizzle-orm';
+import { organisations, users, notifications, auditEvents, centres } from '@/db/schema';
+import { eq, and, inArray, gte, lt, isNull } from 'drizzle-orm';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
 import { sendEmail } from '@/lib/services/email';
 import {
@@ -98,6 +98,13 @@ export async function POST(request: NextRequest) {
                 break;
             }
 
+            const activeCentres = await db.query.centres.findMany({
+                where: and(eq(centres.organisationId, org.id), isNull(centres.archivedAt)),
+                columns: { id: true },
+            });
+            const activeIds = activeCentres.map(c => c.id);
+            if (activeIds.length === 0) continue;
+
             // Find all potential recipients: ORG_OWNER and MANAGER users
             const recipients = await db.query.users.findMany({
                 where: and(
@@ -137,11 +144,11 @@ export async function POST(request: NextRequest) {
                 }
 
                 // Determine centre scope based on role
-                let centreScope: string | string[] = 'all';
+                let centreScope: string | string[] = activeIds;
                 let userCentres: string[] = [];
 
                 if (user.role === 'MANAGER') {
-                    userCentres = await getUserAccessibleCentreIds(user.id);
+                    userCentres = (await getUserAccessibleCentreIds(user.id)).filter(id => activeIds.includes(id));
                     if (userCentres.length === 0) {
                         // Manager with no assigned centres gets no digest
                         continue;

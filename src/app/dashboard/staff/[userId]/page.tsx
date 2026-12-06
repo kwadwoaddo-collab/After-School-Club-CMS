@@ -4,7 +4,7 @@ import { getUserAccessibleCentres } from '@/lib/permissions';
 import { notFound, redirect } from 'next/navigation';
 import { db } from '@/db';
 import { users, centres, orgMemberships } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { ChevronLeft, Mail, MapPin, Calendar } from 'lucide-react';
 import Link from 'next/link';
 import StaffProfileForm from '@/features/staff/components/StaffProfileForm';
@@ -51,7 +51,7 @@ export default async function EditStaffPage({ params }: PageProps) {
             : Promise.resolve(null),
         isOwner
             ? db.query.centres.findMany({
-                where: eq(centres.organisationId, orgId),
+                where: and(eq(centres.organisationId, orgId), isNull(centres.archivedAt)),
                 orderBy: (centres, { asc }) => [asc(centres.name)],
             })
             : getUserAccessibleCentres(session.user.id),
@@ -107,7 +107,9 @@ export default async function EditStaffPage({ params }: PageProps) {
 
     const allCentres = accessibleCentres;
     const ownerCount = Math.max(1, (ownerRows ?? []).length);
-    const currentAssignments = orgScopedMemberships.map((m: any) => m.centreId);
+    const currentAssignments = orgScopedMemberships
+        .filter((m: any) => accessibleCentreIds.has(m.centreId))
+        .map((m: any) => m.centreId);
 
     const initials = (() => {
         if (staffMember.firstName && staffMember.lastName) {

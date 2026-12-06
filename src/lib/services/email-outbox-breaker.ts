@@ -114,6 +114,8 @@ export async function stampFirstProviderAttempt(
         WHERE id = ${params.id}::uuid
           AND claim_token = ${params.claimToken}::uuid
           AND status = 'PROCESSING'
+          AND EXISTS (SELECT 1 FROM bookings bk JOIN centres c ON c.id = bk.centre_id
+                      WHERE bk.id = booking_email_outbox.booking_id AND c.archived_at IS NULL)
           AND claim_expires_at > now()
           AND (first_provider_attempt_at IS NULL OR first_provider_attempt_at > now() - interval '22 hours')
           AND EXISTS (SELECT 1 FROM b)
@@ -595,6 +597,7 @@ export async function promoteProbe(rootDb: RootDb): Promise<PromoteProbeOutcome>
         SELECT o.id
         FROM booking_email_outbox o
         JOIN bookings bk ON bk.id = o.booking_id
+        JOIN centres c ON c.id = bk.centre_id AND c.archived_at IS NULL
         WHERE (o.status = 'PENDING'
                OR (o.status = 'HELD_PROVIDER_OPERATIONAL' AND o.provider_hold_scope = 'GLOBAL')
                OR (o.status = 'RETRY_SCHEDULED' AND o.first_provider_attempt_at IS NOT NULL AND o.next_attempt_at <= now()))

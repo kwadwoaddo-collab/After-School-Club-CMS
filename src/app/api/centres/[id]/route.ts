@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '@/lib/session';
 import { db } from '@/db';
 import { auditEvents, centres } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
 import { isValidUuid } from '@/lib/uuid';
@@ -127,11 +127,12 @@ export async function PATCH(
         const existingCentre = await db.query.centres.findFirst({
             where: and(
                 eq(centres.id, id),
-                eq(centres.organisationId, session.user.organisationId)
+                eq(centres.organisationId, session.user.organisationId),
+                isNull(centres.archivedAt)
             ),
         });
 
-        if (!existingCentre) {
+        if (!existingCentre || existingCentre.archivedAt) {
             return NextResponse.json({ error: 'Centre not found or access denied' }, { status: 404 });
         }
 
@@ -183,7 +184,7 @@ export async function PATCH(
         const [updatedCentre] = await db
             .update(centres)
             .set({ ...updateData, updatedAt: new Date() })
-            .where(and(eq(centres.id, id), eq(centres.organisationId, session.user.organisationId)))
+            .where(and(eq(centres.id, id), eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt)))
             .returning();
 
         const changedBankFields: string[] = [];

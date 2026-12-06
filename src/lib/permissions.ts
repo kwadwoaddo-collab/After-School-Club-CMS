@@ -31,7 +31,7 @@ const fetchUserAccessibleCentres = requestCache(async (userId: string) => {
     if (!user) return [];
     if (user.role === 'ORG_OWNER') {
         return db.query.centres.findMany({
-            where: eq(centres.organisationId, user.organisationId),
+            where: and(eq(centres.organisationId, user.organisationId), isNull(centres.archivedAt)),
             orderBy: (centres, { asc }) => [asc(centres.name)],
         });
     }
@@ -39,7 +39,7 @@ const fetchUserAccessibleCentres = requestCache(async (userId: string) => {
         where: eq(centreMemberships.userId, userId), with: { centre: true },
     });
     return memberships.map(membership => membership.centre)
-        .filter(centre => Boolean(centre) && centre.organisationId === user.organisationId);
+        .filter(centre => Boolean(centre) && centre.organisationId === user.organisationId && !centre.archivedAt);
 });
 
 /**
@@ -70,14 +70,14 @@ export async function canUserAccessCentre(userId: string, centreId: string): Pro
     if (!user) return false;
     if (user.role === 'ORG_OWNER') {
         return !!(await db.query.centres.findFirst({
-            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId)),
+            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId), isNull(centres.archivedAt)),
         }));
     }
     const membership = await db.query.centreMemberships.findFirst({
         where: and(eq(centreMemberships.userId, userId), eq(centreMemberships.centreId, centreId)),
         with: { centre: true },
     });
-    return !!membership?.centre && membership.centre.organisationId === user.organisationId;
+    return !!membership?.centre && membership.centre.organisationId === user.organisationId && !membership.centre.archivedAt;
 }
 
 /**
@@ -107,7 +107,7 @@ export async function getUserRoleForCentre(userId: string, centreId: string): Pr
     if (!user) return null;
     if (user.role === 'ORG_OWNER') {
         const centre = await db.query.centres.findFirst({
-            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId)),
+            where: and(eq(centres.id, centreId), eq(centres.organisationId, user.organisationId), isNull(centres.archivedAt)),
         });
         return centre ? 'ORG_OWNER' : null;
     }
@@ -115,7 +115,7 @@ export async function getUserRoleForCentre(userId: string, centreId: string): Pr
         where: and(eq(centreMemberships.userId, userId), eq(centreMemberships.centreId, centreId)),
         with: { centre: true },
     });
-    return membership?.centre?.organisationId === user.organisationId ? membership.role : null;
+    return membership?.centre?.organisationId === user.organisationId && !membership.centre.archivedAt ? membership.role : null;
 }
 
 /**

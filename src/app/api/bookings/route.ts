@@ -6,7 +6,7 @@ import { AvailabilityService } from '@/lib/services/availability';
 import { ZodError } from 'zod';
 import { db } from '@/db';
 import { centres } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { apiRateLimit, checkRateLimit, getClientIP } from '@/lib/rate-limit';
 import { revalidatePath } from 'next/cache';
 import { parseInTimezone, DEFAULT_TIMEZONE } from '@/lib/datetime';
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     // its associated organisation in a single relational query to ensure
     // validity, prevent cross-org injection, and block non-ACTIVE tenants.
     const centre = await db.query.centres.findFirst({
-      where: eq(centres.id, centreId),
+      where: and(eq(centres.id, centreId), isNull(centres.archivedAt)),
       columns: { id: true, organisationId: true, timezone: true },
       with: {
         organisation: {

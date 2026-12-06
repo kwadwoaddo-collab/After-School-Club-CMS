@@ -1,4 +1,5 @@
 'use server';
+import { assertCentreActive } from '@/lib/centre-active';
 
 import { db } from '@/db';
 import { parents, broadcasts, broadcastDeliveries, bookings, clubSessions, auditEvents } from '@/db/schema';
@@ -27,6 +28,10 @@ export async function sendBroadcast(data: {
     return { success: false, count: 0, sent: 0, failed: 0, error: 'Unauthorized' };
   }
   const organisationId = session.user.organisationId;
+  if (data.centreId && data.centreId !== 'all') {
+    try { await assertCentreActive(data.centreId, organisationId); }
+    catch { return { success: false, count: 0, sent: 0, failed: 0, error: 'Centre not found or archived' }; }
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- session.user.role isn't in the base NextAuth type; same cast pattern used throughout src/features/finance/actions.ts
   const userRole = (session.user as any).role;
@@ -406,6 +411,14 @@ export async function createWhatsAppBroadcast(data: {
     }
   }
 
+  if (resolvedCentreId) {
+    try {
+      await assertCentreActive(resolvedCentreId, organisationId);
+    } catch {
+      return { success: false, count: 0, sent: 0, failed: 0, error: 'Centre not found or archived' };
+    }
+  }
+
   if (!data.audienceParentIds || data.audienceParentIds.length === 0) {
     return {
       success: false,
@@ -600,17 +613,26 @@ export async function markWhatsAppDeliverySent(deliveryId: string) {
     return { success: false, error: 'Only WhatsApp queue deliveries can be marked manually' };
   }
 
+  const [parentBroadcast] = await db
+    .select({ centreId: broadcasts.centreId })
+    .from(broadcasts)
+    .where(and(
+      eq(broadcasts.id, delivery.broadcastId),
+      eq(broadcasts.organisationId, organisationId),
+    ));
+
   if (userRole !== 'ORG_OWNER') {
-    const [parentBroadcast] = await db
-      .select({ centreId: broadcasts.centreId })
-      .from(broadcasts)
-      .where(and(
-        eq(broadcasts.id, delivery.broadcastId),
-        eq(broadcasts.organisationId, organisationId),
-      ));
     const accessibleCentreIds = await getUserAccessibleCentreIds(session.user.id);
     if (!parentBroadcast?.centreId || !accessibleCentreIds.includes(parentBroadcast.centreId)) {
       return { success: false, error: 'Unauthorized: No access to this centre' };
+    }
+  }
+
+  if (parentBroadcast?.centreId) {
+    try {
+      await assertCentreActive(parentBroadcast.centreId, organisationId);
+    } catch {
+      return { success: false, error: 'Centre not found or archived' };
     }
   }
 

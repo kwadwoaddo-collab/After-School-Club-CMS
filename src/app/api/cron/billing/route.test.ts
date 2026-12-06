@@ -553,3 +553,6 @@ describe("Cron Billing Runtime Budget (PR-15)", () => {
         }
     });
 });
+
+// Active fixtures; archived-centre guard coverage lives in centre-archive.pg-isolated.test.ts.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

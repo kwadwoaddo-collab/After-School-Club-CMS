@@ -192,7 +192,10 @@ export function InvoiceTable({
                                                 }
                                                 return null;
                                             })()}
-                                            <span className="text-xs text-muted-foreground">{invoice.centre?.name}</span>
+                                            <span className="text-xs text-muted-foreground">
+                                                {invoice.centre?.name}
+                                                {invoice.centre?.archivedAt ? ' (Archived)' : ''}
+                                            </span>
                                         </div>
                                     </td>
                                     <td className="py-4 px-4">

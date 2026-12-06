@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 const mockRequireTenantSession = vi.fn();
 const mockGetApiSession = vi.fn();
@@ -45,6 +46,7 @@ vi.mock('bcryptjs', () => ({
 }));
 
 const mockCentresFindMany = vi.fn();
+const mockCentresFindFirst = vi.fn();
 const mockUsersFindFirst = vi.fn();
 const mockOrgMembershipsFindMany = vi.fn();
 const mockOrgMembershipsFindFirst = vi.fn();
@@ -59,7 +61,10 @@ const mockTransaction = vi.fn();
 vi.mock('@/db', () => ({
     db: {
         query: {
-            centres: { findMany: (...args: unknown[]) => mockCentresFindMany(...args) },
+            centres: {
+                findMany: (...args: unknown[]) => mockCentresFindMany(...args),
+                findFirst: (...args: unknown[]) => mockCentresFindFirst(...args),
+            },
             users: { findFirst: (...args: unknown[]) => mockUsersFindFirst(...args) },
             orgMemberships: {
                 findMany: (...args: unknown[]) => mockOrgMembershipsFindMany(...args),
@@ -318,10 +323,135 @@ describe('Multi-Org Staff Isolation, Invites & Notification Scoping (w4-be-03)',
 
         expect(res.status).toBe(200);
         expect(mockCentresFindMany).toHaveBeenCalledTimes(1);
+        const dialect = new PgDialect();
+        const findManyWhere = dialect.sqlToQuery(mockCentresFindMany.mock.calls[0][0].where as never);
+        expect(findManyWhere.sql).toContain('"centres"."archived_at" is null');
         expect(deleteWhereCalls).toHaveLength(1);
         expect(insertValuesCalls).toEqual([
             [{ userId: SHARED_STAFF, centreId: CENTRE_B1, role: 'TUTOR' }],
         ]);
+    });
+
+    it('POST /api/staff/assign-centres rejects archived centres and preserves archived memberships on ORG_OWNER save', async () => {
+        const ARCHIVED_CENTRE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+        const dialect = new PgDialect();
+        const { POST } = await import('@/app/api/staff/assign-centres/route');
+
+        // 1. Attempting to assign an archived centre -> 400 (validation filters isNull(centres.archivedAt))
+        mockGetApiSession.mockResolvedValueOnce({
+            user: { id: OWNER_B, organisationId: ORG_B, role: 'ORG_OWNER' },
+        });
+        let validationWhereSql = '';
+        mockSelect
+            .mockReturnValueOnce({
+                from: () => ({
+                    where: () => ({ limit: vi.fn().mockResolvedValue([{ role: 'ORG_OWNER' }]) }),
+                }),
+            })
+            .mockReturnValueOnce({
+                from: () => ({
+                    where: () => ({
+                        limit: vi.fn().mockResolvedValue([
+                            { id: SHARED_STAFF, role: 'TUTOR', organisationId: ORG_B },
+                        ]),
+                    }),
+                }),
+            })
+            .mockReturnValueOnce({
+                from: () => ({
+                    where: vi.fn((cond: unknown) => {
+                        validationWhereSql = dialect.sqlToQuery(cond as never).sql;
+                        return Promise.resolve([]);
+                    }),
+                }),
+            });
+
+        const archivedRejectRes = await POST(
+            new NextRequest('http://localhost/api/staff/assign-centres', {
+                method: 'POST',
+                body: JSON.stringify({ userId: SHARED_STAFF, centreIds: [ARCHIVED_CENTRE] }),
+            })
+        );
+        expect(archivedRejectRes.status).toBe(400);
+        expect(validationWhereSql).toContain('"centres"."archived_at" is null');
+        expect(deleteWhereCalls).toHaveLength(0);
+        expect(insertValuesCalls).toHaveLength(0);
+
+        // 2. ORG_OWNER clearing active centres ([]) only deletes active centres (allOrgCentres omits archived)
+        mockGetApiSession.mockResolvedValueOnce({
+            user: { id: OWNER_B, organisationId: ORG_B, role: 'ORG_OWNER' },
+        });
+        mockSelect
+            .mockReturnValueOnce({
+                from: () => ({
+                    where: () => ({ limit: vi.fn().mockResolvedValue([{ role: 'ORG_OWNER' }]) }),
+                }),
+            })
+            .mockReturnValueOnce({
+                from: () => ({
+                    where: () => ({
+                        limit: vi.fn().mockResolvedValue([
+                            { id: SHARED_STAFF, role: 'TUTOR', organisationId: ORG_B },
+                        ]),
+                    }),
+                }),
+            });
+        // Active org has CENTRE_B1 only (ARCHIVED_CENTRE is archived so excluded by findMany where clause)
+        mockCentresFindMany.mockResolvedValueOnce([{ id: CENTRE_B1 }]);
+
+        const clearActiveRes = await POST(
+            new NextRequest('http://localhost/api/staff/assign-centres', {
+                method: 'POST',
+                body: JSON.stringify({ userId: SHARED_STAFF, centreIds: [] }),
+            })
+        );
+        expect(clearActiveRes.status).toBe(200);
+        const findManySql = dialect.sqlToQuery(mockCentresFindMany.mock.calls[0][0].where as never).sql;
+        expect(findManySql).toContain('"centres"."archived_at" is null');
+        expect(deleteWhereCalls).toHaveLength(1);
+        const deleteQuery = dialect.sqlToQuery(deleteWhereCalls[0] as never);
+        expect(deleteQuery.params).toEqual([SHARED_STAFF, CENTRE_B1]);
+        expect(deleteQuery.params).not.toContain(ARCHIVED_CENTRE);
+    });
+
+    it('POST /api/staff/invite rejects an archived centreId via isNull(centres.archivedAt)', async () => {
+        const ARCHIVED_CENTRE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+        mockCheckRateLimit.mockResolvedValueOnce({ success: true });
+        mockGetApiSession.mockResolvedValueOnce({
+            user: { id: OWNER_B, organisationId: ORG_B, role: 'ORG_OWNER' },
+        });
+        mockSelect.mockReturnValueOnce({
+            from: () => ({
+                where: () => ({
+                    limit: vi.fn().mockResolvedValue([
+                        { id: OWNER_B, role: 'ORG_OWNER', organisationId: ORG_B },
+                    ]),
+                }),
+            }),
+        });
+        mockOrgMembershipsFindFirst.mockResolvedValueOnce({
+            userId: OWNER_B,
+            organisationId: ORG_B,
+            role: 'ORG_OWNER',
+        });
+        mockCentresFindFirst.mockResolvedValueOnce(null);
+
+        const { POST } = await import('@/app/api/staff/invite/route');
+        const res = await POST(
+            new NextRequest('http://localhost/api/staff/invite', {
+                method: 'POST',
+                body: JSON.stringify({
+                    email: 'new-tutor@org.uk',
+                    role: 'TUTOR',
+                    centreId: ARCHIVED_CENTRE,
+                }),
+            })
+        );
+
+        expect(res.status).toBe(400);
+        expect(mockCentresFindFirst).toHaveBeenCalledTimes(1);
+        const whereSql = new PgDialect().sqlToQuery(mockCentresFindFirst.mock.calls[0][0].where as never).sql;
+        expect(whereSql).toContain('"centres"."archived_at" is null');
     });
 
     it('POST /api/staff/accept-invite enforces validatePassword on new accounts and switches active org on existing accounts', async () => {

@@ -11,7 +11,7 @@ import { logger } from '@/lib/logger';
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import { centres } from '@/db/schema';
 import { AvailabilityService } from '@/lib/services/availability';
@@ -126,7 +126,7 @@ export async function GET(request: NextRequest) {
 
     if (db.query?.centres?.findFirst) {
       const centre = await db.query.centres.findFirst({
-        where: eq(centres.id, centreId),
+        where: and(eq(centres.id, centreId), isNull(centres.archivedAt)),
         columns: { id: true, organisationId: true },
         with: {
           organisation: {

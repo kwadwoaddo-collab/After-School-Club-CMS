@@ -460,3 +460,6 @@ describe('Wave 4 RBAC, Payment Integrity & Booking Bounds Hardening (w4-be-02)',
         });
     });
 });
+
+// Active fixtures; archived-centre guard coverage lives in centre-archive.pg-isolated.test.ts.
+vi.mock('@/lib/centre-active', () => ({ assertCentreActive: vi.fn().mockResolvedValue(undefined) }));

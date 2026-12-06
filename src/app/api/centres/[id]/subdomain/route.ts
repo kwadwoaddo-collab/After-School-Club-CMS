@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '@/lib/session';
 import { db } from '@/db';
 import { centres, organisations } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import * as permissions from '@/lib/permissions';
 
 const RESERVED = new Set(['app', 'www', 'api', 'mail', 'admin', 'dashboard', 'dev', 'staging', 'preview']);
@@ -34,7 +34,7 @@ export async function PATCH(
 
     // Verify the centre belongs to this org
     const centre = await db.query.centres.findFirst({
-        where: and(eq(centres.id, centreId), eq(centres.organisationId, session.user.organisationId)),
+        where: and(eq(centres.id, centreId), eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt)),
         columns: { id: true },
     });
 
@@ -50,7 +50,7 @@ export async function PATCH(
     }
 
     if (subdomain === '' || subdomain === null || subdomain === undefined) {
-        await db.update(centres).set({ subdomain: null }).where(and(eq(centres.id, centreId), eq(centres.organisationId, session.user.organisationId)));
+        await db.update(centres).set({ subdomain: null }).where(and(eq(centres.id, centreId), eq(centres.organisationId, session.user.organisationId), isNull(centres.archivedAt)));
         return NextResponse.json({ success: true, subdomain: null });
     }
 
@@ -75,6 +75,6 @@ export async function PATCH(
     });
     if (existingCentre) return NextResponse.json({ error: 'This subdomain is already in use' }, { status: 409 });
 
-    await db.update(centres).set({ subdomain: cleanSubdomain }).where(eq(centres.id, centreId));
+    await db.update(centres).set({ subdomain: cleanSubdomain }).where(and(eq(centres.id, centreId), isNull(centres.archivedAt)));
     return NextResponse.json({ success: true, subdomain: cleanSubdomain });
 }
