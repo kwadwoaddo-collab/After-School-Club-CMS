@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   renderPdf: vi.fn(),
   currentParent: vi.fn(),
+  assertCentreActive: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@/lib/permissions', () => ({
@@ -28,6 +29,10 @@ vi.mock('@/lib/services/assessment-report-email', () => ({
 
 vi.mock('@/lib/parent-auth', () => ({
   getCurrentParent: m.currentParent,
+}));
+
+vi.mock('@/lib/centre-active', () => ({
+  assertCentreActive: m.assertCentreActive,
 }));
 
 vi.mock('@/lib/logger', () => ({
@@ -838,6 +843,30 @@ describe('Assessment Reports — RBAC, UK GDPR & State Machine', () => {
       expect(res.resumed).toBe(false);
       expect(m.inserts).toHaveLength(1);
       expect(m.inserts[0].val.createdBy).toBe("manager-m-id");
+    });
+  });
+
+  describe('PR #94 Archived-Centre Guard', () => {
+    it('blocks createOrResumeAssessmentReport when centre is archived', async () => {
+      m.selectQueue.push([
+        {
+          id: CHILD_1,
+          centreId: CENTRE_A,
+          isRegistered: true,
+          lifecycleStatus: 'active',
+        },
+      ]);
+      m.assertCentreActive.mockRejectedValueOnce(new Error('Centre not found or archived'));
+
+      await expect(
+        createOrResumeAssessmentReport(TUTOR_ID, 'Tutor Name', 'ORG_OWNER', ORG_ID, {
+          childId: CHILD_1,
+          subject: 'Maths',
+          reportType: 'Initial Assessment',
+          assessmentDate: '2026-11-29',
+          workingLevel: 'At Expected Standard',
+        })
+      ).rejects.toThrow('Centre not found or archived');
     });
   });
 });

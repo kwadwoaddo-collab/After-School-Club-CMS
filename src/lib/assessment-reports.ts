@@ -12,6 +12,7 @@ import {
 import { and, eq, inArray, isNull, sql, desc, or, ilike } from 'drizzle-orm';
 import { studentLifecycleStatusSql } from '@/features/students/lifecycle-queries';
 import { getUserAccessibleCentreIds } from '@/lib/permissions';
+import { assertCentreActive } from '@/lib/centre-active';
 import { renderAssessmentReportPdfBuffer, type AssessmentReportPdfData } from '@/lib/pdf/assessment-report-pdf';
 import { sendAssessmentReportEmail } from '@/lib/services/assessment-report-email';
 import { getCurrentParent } from '@/lib/parent-auth';
@@ -99,7 +100,7 @@ export async function getEnrolledStudentsForStaff(
     const orgCentres = await db
       .select({ id: centres.id })
       .from(centres)
-      .where(eq(centres.organisationId, orgId));
+      .where(and(eq(centres.organisationId, orgId), isNull(centres.archivedAt)));
     accessibleCentreIds = orgCentres.map((c) => c.id);
   } else {
     accessibleCentreIds = await getUserAccessibleCentreIds(userId);
@@ -137,6 +138,7 @@ export async function getEnrolledStudentsForStaff(
       and(
         eq(children.organisationId, orgId),
         inArray(children.centreId, accessibleCentreIds),
+        isNull(centres.archivedAt),
         eq(children.isRegistered, true),
         isNull(children.deletedAt),
         sql`${studentLifecycleStatusSql()} <> 'stopped'`
@@ -204,7 +206,7 @@ export async function getAssessmentReports(
     const orgCentres = await db
       .select({ id: centres.id })
       .from(centres)
-      .where(eq(centres.organisationId, orgId));
+      .where(and(eq(centres.organisationId, orgId), isNull(centres.archivedAt)));
     accessibleCentres = orgCentres.map((c) => c.id);
   } else {
     accessibleCentres = await getUserAccessibleCentreIds(userId);
@@ -217,6 +219,7 @@ export async function getAssessmentReports(
   const conditions = [
     eq(assessmentReports.organisationId, orgId),
     inArray(assessmentReports.centreId, accessibleCentres),
+    isNull(centres.archivedAt),
   ];
 
   if (filters.centreId) {
@@ -390,7 +393,8 @@ export async function getAssessmentReportById(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
@@ -464,6 +468,8 @@ export async function createOrResumeAssessmentReport(
   if (!child.centreId) {
     throw new Error('Child is not assigned to a centre.');
   }
+
+  await assertCentreActive(child.centreId, orgId);
 
   // Check centre access for tutor/manager
   if (userRole !== 'ORG_OWNER') {
@@ -558,13 +564,16 @@ export async function updateAssessmentReport(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
   if (!existing) {
     throw new Error('Assessment report not found.');
   }
+
+  await assertCentreActive(existing.centreId, orgId);
 
   // Centre access guard
   if (userRole !== 'ORG_OWNER') {
@@ -660,11 +669,14 @@ export async function submitAssessmentReport(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
   if (!existing) throw new Error('Assessment report not found.');
+
+  await assertCentreActive(existing.centreId, orgId);
 
   if (userRole !== 'ORG_OWNER') {
     const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
@@ -713,11 +725,14 @@ export async function withdrawAssessmentReport(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
   if (!existing) throw new Error('Assessment report not found.');
+
+  await assertCentreActive(existing.centreId, orgId);
 
   if (userRole !== 'ORG_OWNER') {
     const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
@@ -766,11 +781,14 @@ export async function approveAssessmentReport(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
   if (!existing) throw new Error('Assessment report not found.');
+
+  await assertCentreActive(existing.centreId, orgId);
 
   if (userRole === 'MANAGER') {
     const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
@@ -821,11 +839,14 @@ export async function rejectAssessmentReport(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
   if (!existing) throw new Error('Assessment report not found.');
+
+  await assertCentreActive(existing.centreId, orgId);
 
   if (userRole === 'MANAGER') {
     const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
@@ -870,11 +891,14 @@ export async function deleteAssessmentReport(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
   if (!existing) throw new Error('Assessment report not found.');
+
+  await assertCentreActive(existing.centreId, orgId);
 
   if (existing.status !== 'draft') {
     throw new Error('Only draft reports can be deleted.');
@@ -952,11 +976,14 @@ export async function sendAssessmentReportToParent(
     .where(
       and(
         eq(assessmentReports.id, reportId),
-        eq(assessmentReports.organisationId, orgId)
+        eq(assessmentReports.organisationId, orgId),
+        isNull(centres.archivedAt)
       )
     );
 
   if (!report) throw new Error('Assessment report not found.');
+
+  await assertCentreActive(report.centreId, orgId);
 
   if (userRole === 'MANAGER') {
     const accessibleCentreIds = await getUserAccessibleCentreIds(userId);
@@ -1160,6 +1187,7 @@ export async function getParentVisibleAssessmentReports(
       and(
         eq(children.parentId, parentId),
         isNull(children.deletedAt),
+        isNull(centres.archivedAt),
         eq(assessmentReports.organisationId, organisationId),
         inArray(assessmentReports.status, ['approved', 'sent'])
       )

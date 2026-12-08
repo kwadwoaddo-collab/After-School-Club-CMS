@@ -70,6 +70,7 @@ export async function GET(
     .where(
       and(
         eq(assessmentReports.id, id),
+        isNull(centres.archivedAt),
         isNull(children.deletedAt)
       )
     );
