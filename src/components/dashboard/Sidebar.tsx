@@ -31,6 +31,7 @@ import {
     AlertTriangle,
     CircleHelp,
     FolderOpen,
+    GraduationCap,
 } from 'lucide-react';
 import { useSidebar } from './SidebarContext';
 import { useCentreFilter } from '@/components/dashboard/CentreFilterContext';
@@ -48,15 +49,15 @@ interface SidebarProps {
 const ROLE_NAV: Record<string, string[]> = {
     // N-1 (Milestone 3N): Availability added to ORG_OWNER and MANAGER. The page gate
     // permits ORG_OWNER and MANAGER; the sidebar had no entry — no UI path existed.
-    ORG_OWNER: ['Dashboard', 'Help & Training', 'Centres', 'Students', 'Parents', 'Bookings', 'Attendance', 'Incidents', 'Kiosk', 'Registrations', 'Finance', 'Reports', 'Team', 'Communications', 'Settings', 'Availability', 'Documents'],
-    MANAGER: ['Dashboard', 'Help & Training', 'Centres', 'Students', 'Parents', 'Bookings', 'Attendance', 'Incidents', 'Kiosk', 'Registrations', 'Finance', 'Reports', 'Team', 'Communications', 'Settings', 'Availability', 'Documents'],
+    ORG_OWNER: ['Dashboard', 'Help & Training', 'Centres', 'Students', 'Parents', 'Bookings', 'Attendance', 'Assessments', 'Incidents', 'Kiosk', 'Registrations', 'Finance', 'Reports', 'Team', 'Communications', 'Settings', 'Availability', 'Documents'],
+    MANAGER: ['Dashboard', 'Help & Training', 'Centres', 'Students', 'Parents', 'Bookings', 'Attendance', 'Assessments', 'Incidents', 'Kiosk', 'Registrations', 'Finance', 'Reports', 'Team', 'Communications', 'Settings', 'Availability', 'Documents'],
     // A-1 (Milestone 3M — orchestrator decision, Option A): Parents added to FRONT_DESK.
     // The /dashboard/parents page gate explicitly permits FRONT_DESK; this sidebar entry
     // was inconsistent. Follows the same policy as Milestone 3L A-2 (Registrations).
-    FRONT_DESK: ['Dashboard', 'Help & Training', 'Students', 'Parents', 'Bookings', 'Attendance', 'Incidents', 'Kiosk', 'Registrations', 'Documents'],
+    FRONT_DESK: ['Dashboard', 'Help & Training', 'Students', 'Parents', 'Bookings', 'Attendance', 'Assessments', 'Incidents', 'Kiosk', 'Registrations', 'Documents'],
     // Milestone 3K (A-1 Option C — orchestrator decision 2026-08-24): TUTOR does not
     // have access to the Incidents module. Removed from this ROLE_NAV entry.
-    TUTOR: ['Dashboard', 'Help & Training', 'Attendance', 'Kiosk', 'Documents'],
+    TUTOR: ['Dashboard', 'Help & Training', 'Attendance', 'Assessments', 'Kiosk', 'Documents'],
 };
 
 const ROLE_QUICK_ACTIONS: Record<string, string[]> = {
@@ -162,6 +163,7 @@ export default function Sidebar({ userName, userRole = 'TUTOR', orgName = 'After
         { name: 'Attendance', icon: ClipboardCheck, href: '/dashboard/attendance', group: 'daily', children: [
             { name: 'Session Ledger', href: '/dashboard/attendance/ledger' },
         ] },
+        { name: "Assessments", icon: GraduationCap, href: "/dashboard/assessments", group: "daily" },
         { name: 'Kiosk', icon: Monitor, href: '/dashboard/kiosk', group: 'daily' },
         { name: 'Bookings', icon: CalendarDays, href: '/dashboard/bookings', group: 'daily' },
         { name: 'Registrations', icon: ClipboardList, href: '/dashboard/registrations', group: 'daily' },

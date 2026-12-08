@@ -20,6 +20,9 @@ export const preferredContactEnum = pgEnum('preferred_contact', ['phone', 'email
 export const subjectEnum = pgEnum('subject', ['Maths', 'English', 'Science', 'Other']);
 
 export const assessmentTypeEnum = pgEnum('assessment_type', ['initial_assessment', 'progress_review', 'subject_specific']);
+export const assessmentReportStatusEnum = pgEnum('assessment_report_status', ['draft', 'submitted', 'approved', 'rejected', 'sent']);
+export type AssessmentReportStatus = (typeof assessmentReportStatusEnum.enumValues)[number];
+
 export const subscriptionStatusEnum = pgEnum('subscription_status', ['active', 'cancelled', 'past_due', 'trialing']);
 export const notificationTypeEnum = pgEnum('notification_type', ['booking_created', 'booking_cancelled', 'booking_rescheduled', 'assessment_reminder', 'system']);
 export const registrationStatusEnum2 = pgEnum('registration_status_v2', ['awaiting_confirmation', 'signed_up', 'not_interested', 'pending']);
@@ -909,6 +912,7 @@ export const broadcastDeliveries = pgTable('broadcast_deliveries', {
 
 // ==================== RELATIONS ====================
 export const organisationsRelations = relations(organisations, ({ many }) => ({
+  assessmentReports: many(assessmentReports),
   centres: many(centres),
   users: many(users),
   staffInvites: many(staffInvites),
@@ -921,6 +925,7 @@ export const organisationsRelations = relations(organisations, ({ many }) => ({
 }));
 
 export const centresRelations = relations(centres, ({ one, many }) => ({
+  assessmentReports: many(assessmentReports),
   organisation: one(organisations, {
     fields: [centres.organisationId],
     references: [organisations.id],
@@ -938,6 +943,11 @@ export const centreAvailabilityRulesRelations = relations(centreAvailabilityRule
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
+  createdAssessmentReports: many(assessmentReports, { relationName: 'assessmentReportCreator' }),
+  submittedAssessmentReports: many(assessmentReports, { relationName: 'assessmentReportSubmitter' }),
+  approvedAssessmentReports: many(assessmentReports, { relationName: 'assessmentReportApprover' }),
+  rejectedAssessmentReports: many(assessmentReports, { relationName: 'assessmentReportRejecter' }),
+  sentAssessmentReports: many(assessmentReports, { relationName: 'assessmentReportSender' }),
   organisation: one(organisations, {
     fields: [users.organisationId],
     references: [organisations.id],
@@ -982,6 +992,7 @@ export const parentsRelations = relations(parents, ({ many }) => ({
 }));
 
 export const childrenRelations = relations(children, ({ one, many }) => ({
+  assessmentReports: many(assessmentReports),
   parent: one(parents, {
     fields: [children.parentId],
     references: [parents.id],
@@ -1681,3 +1692,92 @@ export const whatsappMessages = pgTable('whatsapp_messages', {
   readAt: timestamp('read_at', { withTimezone: true }),
   failedAt: timestamp('failed_at', { withTimezone: true }),
 });
+
+// ==================== ASSESSMENT REPORTS (Native Migration) ====================
+export const assessmentReports = pgTable('assessment_reports', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  organisationId: uuid('organisation_id').references(() => organisations.id, { onDelete: 'cascade' }).notNull(),
+  centreId: uuid('centre_id').references(() => centres.id, { onDelete: 'cascade' }).notNull(),
+  childId: uuid('child_id').references(() => children.id, { onDelete: 'cascade' }).notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  authorName: varchar('author_name', { length: 255 }).notNull(),
+
+  // Academic metadata
+  subject: varchar('subject', { length: 100 }).notNull(),
+  reportType: varchar('report_type', { length: 50 }).notNull(),
+  assessmentDate: date('assessment_date').notNull(),
+  assessmentScore: integer('assessment_score'),
+  workingLevel: varchar('working_level', { length: 50 }).notNull(),
+  homeworkCompletion: varchar('homework_completion', { length: 50 }),
+  attendanceRating: varchar('attendance_rating', { length: 50 }),
+  behaviourEngagement: varchar('behaviour_engagement', { length: 50 }),
+
+  // Narrative fields
+  topicsCovered: text('topics_covered'),
+  strengths: text('strengths'),
+  areasForImprovement: text('areas_for_improvement'),
+  recommendations: text('recommendations'),
+  tutorFeedback: text('tutor_feedback'),
+  additionalComments: text('additional_comments'),
+  managerComments: text('manager_comments'),
+  rejectionReason: text('rejection_reason'),
+
+  // Attachments & audit trail
+  attachments: jsonb('attachments').$type<Array<{ name: string; url: string; size?: number; type?: string }>>().default([]).notNull(),
+  status: assessmentReportStatusEnum('status').default('draft').notNull(),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  submittedBy: uuid('submitted_by').references(() => users.id, { onDelete: 'set null' }),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
+  rejectedAt: timestamp('rejected_at', { withTimezone: true }),
+  rejectedBy: uuid('rejected_by').references(() => users.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+  legacyFirestoreId: varchar('legacy_firestore_id', { length: 128 }).unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  orgCentreStatusIdx: index('assessment_reports_org_centre_status_idx').on(table.organisationId, table.centreId, table.status),
+  childIdx: index('assessment_reports_child_idx').on(table.childId),
+  createdByIdx: index('assessment_reports_created_by_idx').on(table.createdBy),
+}));
+
+export const assessmentReportsRelations = relations(assessmentReports, ({ one }) => ({
+  organisation: one(organisations, {
+    fields: [assessmentReports.organisationId],
+    references: [organisations.id],
+  }),
+  centre: one(centres, {
+    fields: [assessmentReports.centreId],
+    references: [centres.id],
+  }),
+  child: one(children, {
+    fields: [assessmentReports.childId],
+    references: [children.id],
+  }),
+  creator: one(users, {
+    fields: [assessmentReports.createdBy],
+    references: [users.id],
+    relationName: 'assessmentReportCreator',
+  }),
+  submittedByUser: one(users, {
+    fields: [assessmentReports.submittedBy],
+    references: [users.id],
+    relationName: 'assessmentReportSubmitter',
+  }),
+  approvedByUser: one(users, {
+    fields: [assessmentReports.approvedBy],
+    references: [users.id],
+    relationName: 'assessmentReportApprover',
+  }),
+  rejectedByUser: one(users, {
+    fields: [assessmentReports.rejectedBy],
+    references: [users.id],
+    relationName: 'assessmentReportRejecter',
+  }),
+  sentByUser: one(users, {
+    fields: [assessmentReports.sentBy],
+    references: [users.id],
+    relationName: 'assessmentReportSender',
+  }),
+}));

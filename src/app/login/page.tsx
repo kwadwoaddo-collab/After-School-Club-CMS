@@ -27,7 +27,9 @@ function LoginForm() {
   const verified = searchParams.get('verified');
   const urlError = searchParams.get('error');
 
-  const [mode, setMode] = useState<'admin' | 'staff'>('admin');
+  const modeParam = searchParams.get('mode');
+  const magicParam = searchParams.get('magic');
+  const [mode, setMode] = useState<'admin' | 'staff'>(() => (modeParam === 'staff' || magicParam === '1' || magicParam === 'true' ? 'staff' : 'admin'));
 
   // Admin state
   const [email, setEmail] = useState('');
@@ -378,7 +380,7 @@ function LoginForm() {
                     </svg>
                   </div>
                   <p className="text-[var(--if-text-secondary)] text-sm leading-relaxed">
-                    Enter your work email and we&apos;ll send a secure sign-in link. No password needed.
+                    Tutors & centre staff: Enter your work email for a secure sign-in link (no password needed) to access Attendance, Kiosk, and Assessment Reports.
                   </p>
                 </div>
 

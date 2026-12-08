@@ -92,9 +92,9 @@ export default function StaffLoginPage() {
                 <div className="bg-[var(--if-surface-elevated)] rounded-[14px] p-6 sm:p-8 border border-[var(--if-border-subtle)]">
                     <div className="text-center mb-8">
                         <div className="flex justify-center mb-5"><BrandLockup /></div>
-                        <h1 className="text-2xl font-bold">Staff Login</h1>
+                        <h1 className="text-2xl font-bold">Tutor &amp; Staff Magic Sign-In</h1>
                         <p className="text-[var(--if-text-secondary)] text-sm mt-1">
-                            For invited club staff — enter your work email and we&apos;ll send a secure sign-in link.
+                            For tutors &amp; club staff — enter your work email to access Attendance, Kiosk, and Assessment Reports. No password needed.
                         </p>
                     </div>
 
@@ -153,7 +153,7 @@ export default function StaffLoginPage() {
                 <div className="text-center mt-6 flex flex-col items-center">
                     <div className="flex flex-wrap items-center justify-center gap-4">
                         <Link href="/login" className={`min-h-[44px] inline-flex items-center text-[var(--if-text-secondary)] hover:text-[var(--if-text)] text-sm transition-colors ${focusRing}`}>
-                            Admin login →
+                            ← Switch to Password Login (Admins & Managers)
                         </Link>
                         <Link href="/portal/login" className={`min-h-[44px] inline-flex items-center text-[var(--if-text-secondary)] hover:text-[var(--if-text)] text-sm transition-colors ${focusRing}`}>
                             Parent Portal →
