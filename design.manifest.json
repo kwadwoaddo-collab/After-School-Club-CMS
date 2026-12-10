@@ -1,0 +1,121 @@
+{
+  "$schema": "../../manifests/design.manifest.schema.json",
+  "schema_version": "1.0.0",
+  "project_id": "after-school-club-cms",
+  "project_name": "After School Club CMS",
+  "projectSlug": "after-school-club-cms",
+  "complexityLevel": "Level 2 (Standard Modernisation)",
+  "approved_by_cdo": true,
+  "approvedBy": "Chief Design Officer (CDO)",
+  "approved_at": "2026-11-30T11:13:00Z",
+  "approvedAt": "2026-11-30T11:13:00Z",
+  "intent_mode": "Operate",
+  "audience": "Tuition centre administrators, academic tutors, and parents managing student bookings, attendance, and progress",
+  "primary_library": {
+    "id": "shadcn-ui",
+    "name": "shadcn/ui (Custom-Themed on Radix UI & Base UI)",
+    "version": "2.1.8",
+    "license_spdx": "MIT",
+    "justification": "Primary selection: preserves certified Radix UI & Apple-HIG/InvoiceFlow HSL token contract across production booking, attendance, and finance views, while integrating coss ui / @base-ui/react particles for new modules (Assessment Reports Hub, Tutor RBAC), £0 MIT tier.",
+    "weighted_score": 91
+  },
+  "selectedLibrary": {
+    "id": "shadcn-ui",
+    "name": "shadcn/ui (Custom-Themed on Radix UI & Base UI)",
+    "version": "2.1.8",
+    "license_spdx": "MIT",
+    "justification": "Primary selection: preserves certified Radix UI & Apple-HIG/InvoiceFlow HSL token contract across production booking, attendance, and finance views, while integrating coss ui / @base-ui/react particles for new modules (Assessment Reports Hub, Tutor RBAC), £0 MIT tier.",
+    "weighted_score": 91
+  },
+  "secondary_libraries": [
+    {
+      "name": "@radix-ui/react-*",
+      "version": "2.1.0",
+      "purpose": "Retained Core Primitives",
+      "justification": "Certified production dropdown, dialog, select, and tooltip primitives"
+    },
+    {
+      "name": "lucide-react",
+      "version": "0.563.0",
+      "purpose": "Unified Iconography Standard",
+      "justification": "Consistent lightweight icons across admin, tutor, and parent portals"
+    },
+    {
+      "name": "coss ui / @base-ui/react",
+      "version": "1.0.0-beta",
+      "purpose": "Operational Extension Particles",
+      "justification": "Source-copy particles for dense tables and drawers in Assessment Reports Hub"
+    }
+  ],
+  "tokens": {
+    "page_bg": "#f5f5f7",
+    "surface_bg": "#ffffff",
+    "ink_primary": "#1d1d1f",
+    "ink_muted": "#636366",
+    "border_subtle": "#e2e2e7",
+    "accent_primary": "#0071e3",
+    "accent_contrast_ratio": 4.7,
+    "dark_mode_supported": true,
+    "spacing_scale_px": [
+      4,
+      8,
+      12,
+      16,
+      20,
+      24,
+      32,
+      48,
+      64
+    ],
+    "radii_px": {
+      "sm": 6,
+      "md": 10,
+      "lg": 14,
+      "xl": 18,
+      "full": 9999
+    },
+    "muted_ink_contrast_ratio": 5.12,
+    "ui_border_contrast_ratio": 3.54
+  },
+  "typography": {
+    "heading_family": "Geist, system-ui, -apple-system, sans-serif",
+    "body_family": "Geist, system-ui, -apple-system, sans-serif",
+    "mono_family": "Geist Mono, monospace",
+    "self_hosted_gdpr": true,
+    "max_measure_ch": 72,
+    "tabular_numerals": true
+  },
+  "accessibility": {
+    "wcag_target": "WCAG 2.2 AA",
+    "min_touch_target_px": 44,
+    "focus_ring_css": "2px solid #0071e3; outline-offset: 2px;",
+    "reduced_motion_enforced": true,
+    "uk_ico_childrens_code": false
+  },
+  "required_states": [
+    "populated",
+    "loading",
+    "empty",
+    "error"
+  ],
+  "requiredStates": [
+    "populated",
+    "loading",
+    "empty",
+    "error"
+  ],
+  "forbidden_patterns": [
+    "Midnight Luminary neon violet (#8b5cf6), cyan (#06b6d4), or lime (#5cfd80) tokens",
+    "gratuitous backdrop-blur glassmorphism impairing readability",
+    "touch targets under 44px on mobile or parent views",
+    "unguarded animations violating prefers-reduced-motion",
+    "role-permission leakage between tutor draft assessments and parent view"
+  ],
+  "quality_gates": {
+    "gate1_direction": "approved",
+    "gate2_prototype": "approved",
+    "gate3_implementation": "pending",
+    "gate4_production": "pending"
+  },
+  "builder_prompt": "Read specs/after-school-club-cms/DESIGN.md and specs/after-school-club-cms/design.manifest.json before modifying UI in After-School-Club-CMS. Preserve the certified Next.js 16 + Tailwind v4 + Radix UI token contract (--background: 240 24% 96% #f5f5f7, --primary: 210 100% 45% #0071e3, --foreground: 240 4% 12% #1d1d1f). Adopt coss ui / @base-ui/react particles for new modules (Assessment Reports Hub, Tutor RBAC, Parent Portal). Follow the 3-step token-cleanup plan to retire neon violet (#8b5cf6) and cyan (#06b6d4) accents without disrupting auth or bookings. Enforce tabular-nums on times and fees, minimum 44px mobile touch targets, role-based tutor draft privacy, and 4 mandatory states (populated, loading, empty, error). Run playwright and axe-core tests before submitting for Gate 3 review."
+}
